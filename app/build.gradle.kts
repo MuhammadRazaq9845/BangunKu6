@@ -11,6 +11,7 @@ android {
     }
 
     defaultConfig {
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         applicationId = "com.example.bangunku"
         minSdk = 24
         targetSdk = 37
@@ -52,4 +53,9 @@ dependencies {
     // Room (belum dipakai di modul 1). Fitur Kotlin/coroutines sudah ada di room-runtime.
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
+
+    testImplementation(libs.junit)
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.test.core)
+    androidTestImplementation(libs.androidx.test.runner)
 }

@@ -1,0 +1,26 @@
+package com.example.bangunku.data
+
+import androidx.room.Dao
+import androidx.room.Insert
+import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface MaterialDao {
+    @Query("SELECT * FROM material ORDER BY komponen, nama")
+    fun semuaMaterial(): Flow<List<MaterialEntity>>
+
+    @Query("SELECT * FROM material WHERE komponen = :komponen ORDER BY nama")
+    fun materialPerKomponen(komponen: JenisKomponen): Flow<List<MaterialEntity>>
+
+    // Pengecualian aturan "baca = Flow": ini pembacaan sekali jalan untuk pemeriksaan
+    // data awal di dalam transaksi, bukan untuk diamati UI.
+    @Query("SELECT COUNT(*) FROM material")
+    suspend fun hitung(): Int
+
+    @Insert
+    suspend fun sisipkanSemua(daftar: List<MaterialEntity>)
+
+    @Query("UPDATE material SET hargaSatuan = :harga WHERE id = :id")
+    suspend fun ubahHarga(id: Long, harga: Long)
+}

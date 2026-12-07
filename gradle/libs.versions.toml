@@ -3,7 +3,10 @@
 agp = "9.5.3"                 # butuh Gradle 9.6.0 dan JDK 17; Kotlin sudah built-in (tanpa plugin kotlin-android)
 kotlin = "2.4.10"             # dipakai plugin Compose compiler; samakan dengan KGP bawaan AGP bila sync protes
 ksp = "2.3.10"                # KSP >= 2.3.0 tidak lagi terikat versi Kotlin
-
+junit = "4.13.2"
+androidxJunit = "1.2.1"
+androidxTestCore = "1.6.1"
+androidxTestRunner = "1.6.2"
 # Compose BOM 2026.09.00 = Compose 1.12.1 + Material 3 1.4.0 (stabil).
 # BOM 2026.11.01 lebih baru, tapi butuh compileSdk 37.1 (AGP 9.5 mendukung sampai API 37).
 composeBom = "2026.09.00"
@@ -14,6 +17,7 @@ lifecycle = "2.11.0"          # lifecycle-viewmodel-compose
 # Room 2.8.5 (stabil). Room 3 (androidx.room3) paketnya berbeda, tidak dipakai di sini.
 room = "2.8.5"
 
+
 [libraries]
 androidx-compose-bom = { group = "androidx.compose", name = "compose-bom", version.ref = "composeBom" }
 androidx-compose-ui = { group = "androidx.compose.ui", name = "ui" }
@@ -23,6 +27,11 @@ androidx-navigation-compose = { group = "androidx.navigation", name = "navigatio
 androidx-lifecycle-viewmodel-compose = { group = "androidx.lifecycle", name = "lifecycle-viewmodel-compose", version.ref = "lifecycle" }
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+androidx-test-runner = { group = "androidx.test", name = "runner", version.ref = "androidxTestRunner" }
+androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "androidxJunit" }
+androidx-test-core = { group = "androidx.test", name = "core", version.ref = "androidxTestCore" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
