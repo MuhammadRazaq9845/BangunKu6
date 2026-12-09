@@ -4,22 +4,16 @@ import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
 
-/**
- * Satu proyek memilih tepat satu material per komponen (kunci gabungan proyekId + komponen).
- * Kolom proyekId sudah terindeks sebagai awalan primary key, jadi hanya materialId yang
- * perlu indeks tambahan.
- */
 @Entity(
     tableName = "pilihan_material",
     primaryKeys = ["proyekId", "komponen"],
     foreignKeys = [
         ForeignKey(
             entity = ProyekEntity::class,
-            parentColumns = ["id"],
+            parentColumns = ["idProyek"],
             childColumns = ["proyekId"],
             onDelete = ForeignKey.CASCADE,
         ),
-        // RESTRICT: material yang sedang dipakai proyek tidak boleh dihapus admin begitu saja.
         ForeignKey(
             entity = MaterialEntity::class,
             parentColumns = ["id"],

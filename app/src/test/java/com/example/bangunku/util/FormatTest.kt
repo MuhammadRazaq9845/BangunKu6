@@ -16,12 +16,20 @@ class FormatTest {
 
     @Test
     fun hargaBerformat_menyertakanSatuan() {
-        val batuBata = MaterialEntity(
-            nama = "Batu bata",
+        val bataMerah = MaterialEntity(
+            nama = "Bata merah 1/2 batu",
             komponen = JenisKomponen.DINDING,
-            satuan = SatuanHarga.M3,
-            hargaSatuan = 1_200_000,
+            satuan = SatuanHarga.M2,
+            hargaSatuan = 63_000,
         )
-        assertEquals("Rp 1.200.000/m3", batuBata.hargaBerformat())
+        assertEquals("Rp 63.000 / m²", bataMerah.hargaBerformat())
+
+        val pintuPvc = MaterialEntity(
+            nama = "Pintu PVC kamar mandi 70x195",
+            komponen = JenisKomponen.PINTU,
+            satuan = SatuanHarga.UNIT,
+            hargaSatuan = 450_000,
+        )
+        assertEquals("Rp 450.000 / unit", pintuPvc.hargaBerformat())
     }
 }

@@ -72,26 +72,25 @@ object DataAwal {
     // ---------------------------------------------------------------- konstanta: material
 
     val MATERIAL_AWAL: List<MaterialAwal> = listOf(
-        // DINDING (per m3)
-        MaterialAwal("Kayu", JenisKomponen.DINDING, SatuanHarga.M3, 2_000_000L),
-        MaterialAwal("Batu bata", JenisKomponen.DINDING, SatuanHarga.M3, 1_200_000L), // Bab IV
-        MaterialAwal("Batako", JenisKomponen.DINDING, SatuanHarga.M3, 900_000L),
-        // PINTU (per m2)
-        MaterialAwal("Kayu kamper", JenisKomponen.PINTU, SatuanHarga.M2, 1_500_000L), // Bab IV
-        MaterialAwal("Kayu jati", JenisKomponen.PINTU, SatuanHarga.M2, 2_500_000L),
-        MaterialAwal("Kayu meranti", JenisKomponen.PINTU, SatuanHarga.M2, 1_200_000L),
-        // JENDELA (per m2)
-        MaterialAwal("Kayu kaca", JenisKomponen.JENDELA, SatuanHarga.M2, 1_000_000L), // Bab IV
-        MaterialAwal("Aluminium kaca", JenisKomponen.JENDELA, SatuanHarga.M2, 1_300_000L),
-        MaterialAwal("uPVC kaca", JenisKomponen.JENDELA, SatuanHarga.M2, 1_800_000L),
+        // DINDING (per m2)
+        MaterialAwal("Bata merah 1/2 batu", JenisKomponen.DINDING, SatuanHarga.M2, 63_000L),
+        MaterialAwal("Batako 10x20x40", JenisKomponen.DINDING, SatuanHarga.M2, 38_500L),
+        MaterialAwal("Bata ringan (hebel) 10 cm", JenisKomponen.DINDING, SatuanHarga.M2, 80_000L),
         // LANTAI (per m2)
-        MaterialAwal("Keramik", JenisKomponen.LANTAI, SatuanHarga.M2, 150_000L), // Bab IV
-        MaterialAwal("Granit", JenisKomponen.LANTAI, SatuanHarga.M2, 350_000L),
-        MaterialAwal("Semen plester", JenisKomponen.LANTAI, SatuanHarga.M2, 80_000L),
+        MaterialAwal("Keramik lantai 40x40", JenisKomponen.LANTAI, SatuanHarga.M2, 60_000L),
+        MaterialAwal("Keramik lantai 50x50", JenisKomponen.LANTAI, SatuanHarga.M2, 85_000L),
+        MaterialAwal("Granit tile 60x60", JenisKomponen.LANTAI, SatuanHarga.M2, 233_000L),
         // ATAP (per m2)
-        MaterialAwal("Genteng", JenisKomponen.ATAP, SatuanHarga.M2, 100_000L), // Bab IV
-        MaterialAwal("Seng galvalum", JenisKomponen.ATAP, SatuanHarga.M2, 70_000L),
-        MaterialAwal("Genteng metal", JenisKomponen.ATAP, SatuanHarga.M2, 130_000L),
+        MaterialAwal("Genteng metal pasir", JenisKomponen.ATAP, SatuanHarga.M2, 43_740L),
+        MaterialAwal("Genteng beton", JenisKomponen.ATAP, SatuanHarga.M2, 50_000L),
+        MaterialAwal("Genteng keramik", JenisKomponen.ATAP, SatuanHarga.M2, 168_000L),
+        // PINTU (per unit)
+        MaterialAwal("Pintu PVC kamar mandi 70x195", JenisKomponen.PINTU, SatuanHarga.UNIT, 450_000L),
+        MaterialAwal("Pintu UPVC 70x198", JenisKomponen.PINTU, SatuanHarga.UNIT, 750_000L),
+        MaterialAwal("Pintu UPVC + kusen 80x210", JenisKomponen.PINTU, SatuanHarga.UNIT, 1_350_000L),
+        // JENDELA (per unit)
+        MaterialAwal("Jendela kayu + kaca (kusen dan daun)", JenisKomponen.JENDELA, SatuanHarga.UNIT, 450_000L),
+        MaterialAwal("Jendela UPVC jungkit + kaca mati", JenisKomponen.JENDELA, SatuanHarga.UNIT, 3_045_000L),
     )
 
     // ---------------------------------------------------------------- konstanta: template

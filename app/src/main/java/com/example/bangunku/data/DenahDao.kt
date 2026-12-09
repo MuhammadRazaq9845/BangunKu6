@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface DenahDao {
-    // @Transaction wajib agar keempat @Relation dibaca dalam satu snapshot yang konsisten.
     @Transaction
     @Query("SELECT * FROM denah WHERE id = :id")
     fun denahLengkap(id: Long): Flow<DenahLengkap?>
@@ -19,7 +18,6 @@ interface DenahDao {
     @Insert
     suspend fun sisipkanRuangan(daftar: List<RuanganEntity>)
 
-    /** Mengembalikan id baru sesuai urutan masukan, dipakai untuk menautkan pintu/jendela. */
     @Insert
     suspend fun sisipkanDinding(daftar: List<DindingEntity>): List<Long>
 
@@ -29,7 +27,26 @@ interface DenahDao {
     @Insert
     suspend fun sisipkanJendela(daftar: List<JendelaEntity>)
 
-    /** Anak-anaknya ikut terhapus lewat ON DELETE CASCADE. */
+    @Query("DELETE FROM ruangan WHERE denahId = :denahId")
+    suspend fun hapusRuanganByDenah(denahId: Long)
+
+    @Query("DELETE FROM dinding WHERE denahId = :denahId")
+    suspend fun hapusDindingByDenah(denahId: Long)
+
+    @Query("DELETE FROM pintu WHERE denahId = :denahId")
+    suspend fun hapusPintuByDenah(denahId: Long)
+
+    @Query("DELETE FROM jendela WHERE denahId = :denahId")
+    suspend fun hapusJendelaByDenah(denahId: Long)
+
+    @Transaction
+    suspend fun bersihkanDenah(denahId: Long) {
+        hapusPintuByDenah(denahId)
+        hapusJendelaByDenah(denahId)
+        hapusDindingByDenah(denahId)
+        hapusRuanganByDenah(denahId)
+    }
+
     @Query("DELETE FROM denah WHERE id = :id")
     suspend fun hapusDenah(id: Long)
 }

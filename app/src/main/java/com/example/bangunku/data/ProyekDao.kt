@@ -9,27 +9,38 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface ProyekDao {
-    @Query("SELECT * FROM proyek WHERE penggunaId = :penggunaId ORDER BY terakhirDiubah DESC")
-    fun proyekMilik(penggunaId: Long): Flow<List<ProyekEntity>>
+    @Transaction
+    @Query("SELECT * FROM proyek WHERE idPengguna = :idPengguna ORDER BY tanggalUbah DESC")
+    fun proyekMilik(idPengguna: Long): Flow<List<ProyekDenganDenah>>
 
-    @Query("SELECT * FROM proyek WHERE id = :id")
-    fun proyek(id: Long): Flow<ProyekEntity?>
+    @Query("SELECT * FROM proyek WHERE idProyek = :idProyek")
+    fun proyek(idProyek: Long): Flow<ProyekEntity?>
+
+    @Query("SELECT * FROM proyek WHERE idProyek = :idProyek")
+    suspend fun proyekSync(idProyek: Long): ProyekEntity?
 
     @Transaction
-    @Query("SELECT * FROM proyek WHERE id = :id")
-    fun proyekDenganPilihan(id: Long): Flow<ProyekDenganPilihan?>
+    @Query("SELECT * FROM proyek WHERE idProyek = :idProyek")
+    fun proyekDenganPilihan(idProyek: Long): Flow<ProyekDenganPilihan?>
 
     @Insert
     suspend fun sisipkan(proyek: ProyekEntity): Long
 
-    // REPLACE: memilih ulang material untuk komponen yang sama menimpa pilihan lama
-    // karena kunci gabungannya (proyekId, komponen).
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun simpanPilihan(pilihan: PilihanMaterialEntity)
 
-    @Query("UPDATE proyek SET totalEstimasi = :total, terakhirDiubah = :waktu WHERE id = :id")
-    suspend fun ubahTotalEstimasi(id: Long, total: Long, waktu: Long)
+    @Query("SELECT * FROM pilihan_material WHERE proyekId = :proyekId")
+    suspend fun pilihanMaterialUntukProyek(proyekId: Long): List<PilihanMaterialEntity>
 
-    @Query("DELETE FROM proyek WHERE id = :id")
-    suspend fun hapusProyek(id: Long)
+    @Query("UPDATE proyek SET namaProyek = :namaProyek, tanggalUbah = :tanggalUbah WHERE idProyek = :idProyek")
+    suspend fun perbaruiNamaDanTanggalUbah(idProyek: Long, namaProyek: String, tanggalUbah: Long)
+
+    @Query("UPDATE proyek SET tanggalUbah = :tanggalUbah WHERE idProyek = :idProyek")
+    suspend fun sentuhProyek(idProyek: Long, tanggalUbah: Long)
+
+    @Query("UPDATE proyek SET totalEstimasi = :total, tanggalUbah = :waktu WHERE idProyek = :idProyek")
+    suspend fun ubahTotalEstimasi(idProyek: Long, total: Long, waktu: Long)
+
+    @Query("DELETE FROM proyek WHERE idProyek = :idProyek")
+    suspend fun hapusProyek(idProyek: Long)
 }

@@ -17,6 +17,7 @@ android {
         targetSdk = 37
         versionCode = 1
         versionName = "1.0"
+        minSdk = 26 // dinaikkan dari 24: PBKDF2WithHmacSHA256 butuh API 26
     }
 
     buildTypes {
@@ -44,6 +45,8 @@ dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.compose.ui)
     implementation(libs.androidx.compose.material3)
+    implementation("androidx.compose.material:material-icons-core")
+    implementation("androidx.compose.ui:ui-tooling-preview")
     implementation(libs.androidx.activity.compose)
 
     // Navigation dan ViewModel
@@ -53,6 +56,8 @@ dependencies {
     // Room (belum dipakai di modul 1). Fitur Kotlin/coroutines sudah ada di room-runtime.
     implementation(libs.androidx.room.runtime)
     ksp(libs.androidx.room.compiler)
+    // DataStore Preferences: menyimpan sesi login (id pengguna dan peran)
+    implementation(libs.androidx.datastore.preferences)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

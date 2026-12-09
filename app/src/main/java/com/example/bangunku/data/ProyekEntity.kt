@@ -11,36 +11,26 @@ import androidx.room.PrimaryKey
         ForeignKey(
             entity = PenggunaEntity::class,
             parentColumns = ["id"],
-            childColumns = ["penggunaId"],
+            childColumns = ["idPengguna"],
             onDelete = ForeignKey.CASCADE,
         ),
-        // Tanpa CASCADE: menghapus proyek tidak otomatis menghapus denah (urusan repository).
-        // RESTRICT mencegah denah yang masih dipakai proyek terhapus tanpa sengaja.
         ForeignKey(
             entity = DenahEntity::class,
             parentColumns = ["id"],
             childColumns = ["denahId"],
-            onDelete = ForeignKey.RESTRICT,
-        ),
-        // Keputusan desain: templateAsalId hanya jejak asal. Jika admin menghapus template,
-        // proyek pelanggan tetap utuh dan kolom ini menjadi NULL.
-        ForeignKey(
-            entity = TemplateEntity::class,
-            parentColumns = ["id"],
-            childColumns = ["templateAsalId"],
-            onDelete = ForeignKey.SET_NULL,
+            onDelete = ForeignKey.CASCADE,
         ),
     ],
-    indices = [Index("penggunaId"), Index("denahId"), Index("templateAsalId")],
+    indices = [Index("idPengguna"), Index("denahId")],
 )
 data class ProyekEntity(
-    @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    val penggunaId: Long,
-    val nama: String,
+    @PrimaryKey(autoGenerate = true) val idProyek: Long = 0,
+    val idPengguna: Long,
+    val namaProyek: String,
     val denahId: Long,
-    val templateAsalId: Long? = null,
-    /** Epoch millis. */
-    val terakhirDiubah: Long,
-    /** Rupiah bulat; dihitung ulang oleh KalkulatorEstimasi (tahap lain). */
+    val faktorCadangan: Double = 0.05,
+    val tanggalDibuat: Long = System.currentTimeMillis(),
+    val tanggalUbah: Long = System.currentTimeMillis(),
+    val anggaran: Long? = null,
     val totalEstimasi: Long = 0,
 )

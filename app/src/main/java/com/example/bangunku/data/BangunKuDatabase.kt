@@ -17,7 +17,7 @@ import androidx.room.TypeConverters
         ProyekEntity::class,
         PilihanMaterialEntity::class,
     ],
-    version = 1,
+    version = 4,
     exportSchema = false,
 )
 @TypeConverters(Konverter::class)
