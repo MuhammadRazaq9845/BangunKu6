@@ -2,8 +2,11 @@ package com.example.bangunku.ui.editor
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.calculatePan
+import androidx.compose.foundation.gestures.calculateZoom
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -14,7 +17,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -103,6 +105,7 @@ fun EditorDenahScreen(
     var dialogTambahTampil by remember { mutableStateOf(false) }
     var dialogHapusTampil by remember { mutableStateOf(false) }
 
+    val dataSudahDimuat = denahLengkap != null
     val ruanganList = denahLengkap?.ruangan ?: emptyList()
     val ruanganTerpilih = ruanganList.firstOrNull { it.id == ruanganTerpilihId }
 
@@ -164,6 +167,7 @@ fun EditorDenahScreen(
                     .background(Color(0xFFF0F4F8)),
             ) {
                 KanvasEditorDenah(
+                    dataSudahDimuat = dataSudahDimuat,
                     ruanganList = ruanganList,
                     ruanganTerpilihId = ruanganTerpilihId,
                     drafGeser = drafGeser,
@@ -263,6 +267,7 @@ fun EditorDenahScreen(
 
 @Composable
 fun KanvasEditorDenah(
+    dataSudahDimuat: Boolean,
     ruanganList: List<RuanganEntity>,
     ruanganTerpilihId: Long?,
     drafGeser: Pair<Double, Double>?,
@@ -290,18 +295,14 @@ fun KanvasEditorDenah(
     var panY by remember { mutableFloatStateOf(0f) }
     var zoom by remember { mutableFloatStateOf(40f) }
 
-    var totalDragPxX by remember { mutableFloatStateOf(0f) }
-    var totalDragPxY by remember { mutableFloatStateOf(0f) }
-    var isDraggingRoom by remember { mutableStateOf(false) }
-
     BoxWithConstraints(modifier = modifier) {
         val canvasWidthPx = constraints.maxWidth.toFloat()
         val canvasHeightPx = constraints.maxHeight.toFloat()
         val paddingPx = with(density) { 24.dp.toPx() }
 
         var autoFitDone by remember { mutableStateOf(false) }
-        LaunchedEffect(currentRuanganList, canvasWidthPx, canvasHeightPx) {
-            if (!autoFitDone && canvasWidthPx > 0f && canvasHeightPx > 0f) {
+        LaunchedEffect(dataSudahDimuat, canvasWidthPx, canvasHeightPx) {
+            if (!autoFitDone && dataSudahDimuat && canvasWidthPx > 0f && canvasHeightPx > 0f) {
                 if (currentRuanganList.isNotEmpty()) {
                     val xMin = currentRuanganList.minOf { it.x }
                     val xMax = currentRuanganList.maxOf { it.x + it.panjang }
@@ -352,38 +353,78 @@ fun KanvasEditorDenah(
                     }
                 }
                 .pointerInput(Unit) {
-                    detectTransformGestures { centroid, pan, zoomFactor, _ ->
+                    val touchSlop = viewConfiguration.touchSlop
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        val downPos = down.position
                         val selectedId = currentRuanganTerpilihId
+
                         val selectedRoom = currentRuanganList.firstOrNull { it.id == selectedId }
+                        val touchMetersX = (downPos.x - panX) / zoom
+                        val touchMetersY = (downPos.y - panY) / zoom
 
-                        val touchX = (centroid.x - panX) / zoom
-                        val touchY = (centroid.y - panY) / zoom
+                        val isInsideSelected = selectedRoom != null && run {
+                            val rx = currentDrafGeser?.first ?: selectedRoom.x
+                            val ry = currentDrafGeser?.second ?: selectedRoom.y
+                            touchMetersX >= rx && touchMetersX <= rx + selectedRoom.panjang &&
+                                touchMetersY >= ry && touchMetersY <= ry + selectedRoom.lebar
+                        }
 
-                        val isInsideSelected = selectedRoom != null &&
-                            touchX >= selectedRoom.x && touchX <= selectedRoom.x + selectedRoom.panjang &&
-                            touchY >= selectedRoom.y && touchY <= selectedRoom.y + selectedRoom.lebar
+                        var mode = if (isInsideSelected) 1 else 0 // 1 = GESER_RUANGAN, 0 = PAN, 2 = ZOOM_PAN
+                        var hasStartedDragRoom = false
+                        var totalDragPxX = 0f
+                        var totalDragPxY = 0f
 
-                        if (isInsideSelected && zoomFactor == 1.0f && pan != Offset.Zero) {
-                            if (!isDraggingRoom) {
-                                isDraggingRoom = true
-                                totalDragPxX = 0f
-                                totalDragPxY = 0f
-                                currentOnMulaiGeser(selectedId!!)
+                        do {
+                            val event = awaitPointerEvent()
+                            val pressedPointers = event.changes.filter { it.pressed }
+
+                            if (pressedPointers.size > 1) {
+                                if (mode == 1 && hasStartedDragRoom) {
+                                    currentOnSelesaiGeser()
+                                    hasStartedDragRoom = false
+                                }
+                                mode = 2
                             }
-                            totalDragPxX += pan.x
-                            totalDragPxY += pan.y
 
-                            val dxMeters = totalDragPxX / zoom
-                            val dyMeters = totalDragPxY / zoom
-                            currentOnGeserKe(dxMeters.toDouble(), dyMeters.toDouble())
-                        } else {
-                            if (isDraggingRoom) {
-                                isDraggingRoom = false
-                                currentOnSelesaiGeser()
+                            when (mode) {
+                                1 -> {
+                                    val change = event.changes.firstOrNull { it.pressed }
+                                    if (change != null) {
+                                        val delta = change.position - change.previousPosition
+                                        totalDragPxX += delta.x
+                                        totalDragPxY += delta.y
+
+                                        val dist = kotlin.math.hypot(totalDragPxX, totalDragPxY)
+                                        if (!hasStartedDragRoom && dist > touchSlop) {
+                                            hasStartedDragRoom = true
+                                            currentOnMulaiGeser(selectedId!!)
+                                        }
+
+                                        if (hasStartedDragRoom) {
+                                            change.consume()
+                                            val dxMeters = totalDragPxX / zoom
+                                            val dyMeters = totalDragPxY / zoom
+                                            currentOnGeserKe(dxMeters.toDouble(), dyMeters.toDouble())
+                                        }
+                                    }
+                                }
+                                0, 2 -> {
+                                    val zoomFactor = event.calculateZoom()
+                                    val panDelta = event.calculatePan()
+
+                                    if (zoomFactor != 1.0f || panDelta != Offset.Zero) {
+                                        zoom = (zoom * zoomFactor).coerceIn(15f, 120f)
+                                        panX += panDelta.x
+                                        panY += panDelta.y
+                                        event.changes.forEach { it.consume() }
+                                    }
+                                }
                             }
-                            zoom = (zoom * zoomFactor).coerceIn(15f, 120f)
-                            panX += pan.x
-                            panY += pan.y
+                        } while (event.changes.any { it.pressed })
+
+                        if (mode == 1 && hasStartedDragRoom) {
+                            currentOnSelesaiGeser()
                         }
                     }
                 },
@@ -501,44 +542,9 @@ private fun PanelPropertiRuangan(
     viewModel: EditorDenahViewModel,
     modifier: Modifier = Modifier,
 ) {
-    var namaInput by remember(ruangan.id) { mutableStateOf(ruangan.nama) }
-    var panjangInput by remember(ruangan.id) { mutableStateOf(formatMeter(ruangan.panjang)) }
-    var lebarInput by remember(ruangan.id) { mutableStateOf(formatMeter(ruangan.lebar)) }
-    var xInput by remember(ruangan.id) { mutableStateOf(formatMeter(ruangan.x)) }
-    var yInput by remember(ruangan.id) { mutableStateOf(formatMeter(ruangan.y)) }
-
     val domainList = remember(daftarRuangan) { daftarRuangan.map { it.keDomain() } }
     val rDomain = remember(ruangan) { ruangan.keDomain() }
     val jarakKiri = remember(rDomain, domainList) { GeometriRuangan.jarakKeKiri(rDomain, domainList) }
-    var jarakInput by remember(ruangan.id, jarakKiri) { mutableStateOf(if (jarakKiri != null) formatMeter(jarakKiri) else "") }
-
-    fun submitNama() {
-        val ok = viewModel.simpanNama(ruangan.id, namaInput)
-        if (!ok) namaInput = ruangan.nama
-    }
-
-    fun submitUkuran() {
-        val ok = viewModel.simpanUkuran(ruangan.id, panjangInput, lebarInput)
-        if (!ok) {
-            panjangInput = formatMeter(ruangan.panjang)
-            lebarInput = formatMeter(ruangan.lebar)
-        }
-    }
-
-    fun submitPosisi() {
-        val ok = viewModel.simpanPosisi(ruangan.id, xInput, yInput)
-        if (!ok) {
-            xInput = formatMeter(ruangan.x)
-            yInput = formatMeter(ruangan.y)
-        }
-    }
-
-    fun submitJarak() {
-        if (jarakKiri != null) {
-            val ok = viewModel.simpanJarakKiri(ruangan.id, jarakInput)
-            if (!ok) jarakInput = formatMeter(jarakKiri)
-        }
-    }
 
     Column(
         modifier = modifier.verticalScroll(rememberScrollState()),
@@ -546,93 +552,129 @@ private fun PanelPropertiRuangan(
     ) {
         Text("Properti Ruangan", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
 
-        OutlinedTextField(
-            value = namaInput,
-            onValueChange = { namaInput = it },
-            label = { Text("Nama ruangan") },
-            isError = viewModel.namaError != null,
-            supportingText = viewModel.namaError?.let { { Text(it) } },
-            singleLine = true,
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { submitNama() }),
-            modifier = Modifier
-                .fillMaxWidth()
-                .onFocusChanged { if (!it.isFocused) submitNama() },
+        // Nama
+        FieldProperti(
+            ruanganId = ruangan.id,
+            label = "Nama ruangan",
+            valueFormatted = ruangan.nama,
+            error = viewModel.namaError,
+            onSave = { text -> viewModel.simpanNama(ruangan.id, text) },
+            isNameField = true,
         )
 
+        // Panjang & Lebar
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = panjangInput,
-                onValueChange = { panjangInput = it },
-                label = { Text("Panjang (m)") },
-                isError = viewModel.panjangError != null,
-                supportingText = viewModel.panjangError?.let { { Text(it) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submitUkuran() }),
-                singleLine = true,
-                modifier = Modifier
-                    .weight(1f)
-                    .onFocusChanged { if (!it.isFocused) submitUkuran() },
+            FieldProperti(
+                ruanganId = ruangan.id,
+                label = "Panjang (m)",
+                valueFormatted = formatMeter(ruangan.panjang),
+                error = viewModel.panjangError,
+                keyboardType = KeyboardType.Number,
+                onSave = { text -> viewModel.simpanUkuran(ruangan.id, text, formatMeter(ruangan.lebar)) },
+                modifier = Modifier.weight(1f),
             )
-            OutlinedTextField(
-                value = lebarInput,
-                onValueChange = { lebarInput = it },
-                label = { Text("Lebar (m)") },
-                isError = viewModel.lebarError != null,
-                supportingText = viewModel.lebarError?.let { { Text(it) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submitUkuran() }),
-                singleLine = true,
-                modifier = Modifier
-                    .weight(1f)
-                    .onFocusChanged { if (!it.isFocused) submitUkuran() },
+            FieldProperti(
+                ruanganId = ruangan.id,
+                label = "Lebar (m)",
+                valueFormatted = formatMeter(ruangan.lebar),
+                error = viewModel.lebarError,
+                keyboardType = KeyboardType.Number,
+                onSave = { text -> viewModel.simpanUkuran(ruangan.id, formatMeter(ruangan.panjang), text) },
+                modifier = Modifier.weight(1f),
             )
         }
 
+        // Posisi X & Y
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedTextField(
-                value = xInput,
-                onValueChange = { xInput = it },
-                label = { Text("Posisi X (m)") },
-                isError = viewModel.xError != null,
-                supportingText = viewModel.xError?.let { { Text(it) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submitPosisi() }),
-                singleLine = true,
-                modifier = Modifier
-                    .weight(1f)
-                    .onFocusChanged { if (!it.isFocused) submitPosisi() },
+            FieldProperti(
+                ruanganId = ruangan.id,
+                label = "Posisi X (m)",
+                valueFormatted = formatMeter(ruangan.x),
+                error = viewModel.xError,
+                keyboardType = KeyboardType.Number,
+                onSave = { text -> viewModel.simpanPosisi(ruangan.id, text, formatMeter(ruangan.y)) },
+                modifier = Modifier.weight(1f),
             )
-            OutlinedTextField(
-                value = yInput,
-                onValueChange = { yInput = it },
-                label = { Text("Posisi Y (m)") },
-                isError = viewModel.yError != null,
-                supportingText = viewModel.yError?.let { { Text(it) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { submitPosisi() }),
-                singleLine = true,
-                modifier = Modifier
-                    .weight(1f)
-                    .onFocusChanged { if (!it.isFocused) submitPosisi() },
+            FieldProperti(
+                ruanganId = ruangan.id,
+                label = "Posisi Y (m)",
+                valueFormatted = formatMeter(ruangan.y),
+                error = viewModel.yError,
+                keyboardType = KeyboardType.Number,
+                onSave = { text -> viewModel.simpanPosisi(ruangan.id, formatMeter(ruangan.x), text) },
+                modifier = Modifier.weight(1f),
             )
         }
 
-        OutlinedTextField(
-            value = if (jarakKiri != null) jarakInput else "",
-            onValueChange = { jarakInput = it },
-            label = { Text("Jarak ke ruang sebelah kiri (m)") },
+        // Jarak ke ruang sebelah kiri
+        FieldProperti(
+            ruanganId = ruangan.id,
+            label = "Jarak ke ruang sebelah kiri (m)",
+            valueFormatted = if (jarakKiri != null) formatMeter(jarakKiri) else "",
+            error = viewModel.jarakError,
             enabled = jarakKiri != null,
-            isError = viewModel.jarakError != null,
-            supportingText = viewModel.jarakError?.let { { Text(it) } },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-            keyboardActions = KeyboardActions(onDone = { submitJarak() }),
-            singleLine = true,
-            modifier = Modifier
-                .fillMaxWidth()
-                .onFocusChanged { if (!it.isFocused) submitJarak() },
+            keyboardType = KeyboardType.Number,
+            onSave = { text -> viewModel.simpanJarakKiri(ruangan.id, text) },
         )
     }
+}
+
+@Composable
+private fun FieldProperti(
+    ruanganId: Long,
+    label: String,
+    valueFormatted: String,
+    error: String?,
+    enabled: Boolean = true,
+    keyboardType: KeyboardType = KeyboardType.Text,
+    isNameField: Boolean = false,
+    onSave: (String) -> Boolean,
+    modifier: Modifier = Modifier,
+) {
+    var text by remember(ruanganId, valueFormatted) { mutableStateOf(valueFormatted) }
+    var isFocused by remember { mutableStateOf(false) }
+    var hasBeenFocused by remember { mutableStateOf(false) }
+
+    val currentText by rememberUpdatedState(text)
+    val currentValueFormatted by rememberUpdatedState(valueFormatted)
+
+    LaunchedEffect(valueFormatted) {
+        if (!isFocused) {
+            text = valueFormatted
+        }
+    }
+
+    fun submit() {
+        if (currentText != currentValueFormatted && (isNameField || currentText.trim() != currentValueFormatted.trim())) {
+            val ok = onSave(currentText)
+            if (!ok) {
+                text = currentValueFormatted
+            }
+        }
+    }
+
+    OutlinedTextField(
+        value = text,
+        onValueChange = { text = it },
+        label = { Text(label) },
+        enabled = enabled,
+        isError = error != null,
+        supportingText = error?.let { { Text(it) } },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = keyboardType, imeAction = ImeAction.Done),
+        keyboardActions = KeyboardActions(onDone = { submit() }),
+        modifier = modifier
+            .fillMaxWidth()
+            .onFocusChanged { focusState ->
+                val wasFocused = isFocused
+                isFocused = focusState.isFocused
+                if (focusState.isFocused) {
+                    hasBeenFocused = true
+                } else if (wasFocused && hasBeenFocused) {
+                    submit()
+                }
+            },
+    )
 }
 
 @Composable
