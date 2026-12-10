@@ -15,6 +15,14 @@ class FormatTest {
     }
 
     @Test
+    fun formatMeter_tanpaNolTakPerluDanPemisahKoma() {
+        assertEquals("3", formatMeter(3.0))
+        assertEquals("1,5", formatMeter(1.5))
+        assertEquals("3,25", formatMeter(3.25))
+        assertEquals("0", formatMeter(0.0))
+    }
+
+    @Test
     fun hargaBerformat_menyertakanSatuan() {
         val bataMerah = MaterialEntity(
             nama = "Bata merah 1/2 batu",

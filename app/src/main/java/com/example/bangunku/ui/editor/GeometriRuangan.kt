@@ -1,7 +1,6 @@
 package com.example.bangunku.ui.editor
 
 import com.example.bangunku.data.JenisRuangan
-import com.example.bangunku.data.RuanganEntity
 import com.example.bangunku.domain.Ruangan
 import java.math.BigDecimal
 import java.math.RoundingMode
@@ -22,31 +21,11 @@ object GeometriRuangan {
         return (irisX * irisY) > 1e-9
     }
 
-    fun tumpangTindihEntity(a: RuanganEntity, b: RuanganEntity): Boolean {
-        if (a.id != 0L && a.id == b.id) return false
-        val irisX = maxOf(0.0, minOf(a.x + a.panjang, b.x + b.panjang) - maxOf(a.x, b.x))
-        val irisY = maxOf(0.0, minOf(a.y + a.lebar, b.y + b.lebar) - maxOf(a.y, b.y))
-        return (irisX * irisY) > 1e-9
-    }
-
     fun cariDaftarTumpangTindih(daftar: List<Ruangan>): Set<Long> {
         val hasil = mutableSetOf<Long>()
         for (i in daftar.indices) {
             for (j in i + 1 until daftar.size) {
                 if (tumpangTindih(daftar[i], daftar[j])) {
-                    hasil.add(daftar[i].id)
-                    hasil.add(daftar[j].id)
-                }
-            }
-        }
-        return hasil
-    }
-
-    fun cariDaftarTumpangTindihEntity(daftar: List<RuanganEntity>): Set<Long> {
-        val hasil = mutableSetOf<Long>()
-        for (i in daftar.indices) {
-            for (j in i + 1 until daftar.size) {
-                if (tumpangTindihEntity(daftar[i], daftar[j])) {
                     hasil.add(daftar[i].id)
                     hasil.add(daftar[j].id)
                 }
@@ -80,11 +59,6 @@ object GeometriRuangan {
         return xMax to yMin
     }
 
-    fun cariTempatKosongEntity(daftar: List<RuanganEntity>, panjang: Double, lebar: Double): Pair<Double, Double> {
-        val domainList = daftar.map { Ruangan(it.id, it.nama, it.x, it.y, it.panjang, it.lebar) }
-        return cariTempatKosong(domainList, panjang, lebar)
-    }
-
     fun jarakKeKiri(ruangan: Ruangan, daftar: List<Ruangan>): Double? {
         val kandidatKiri = daftar.filter { other ->
             other.id != ruangan.id &&
@@ -97,25 +71,14 @@ object GeometriRuangan {
         return snap(maxOf(0.0, gap))
     }
 
-    fun jarakKeKiriEntity(ruangan: RuanganEntity, daftar: List<RuanganEntity>): Double? {
-        val rDomain = Ruangan(ruangan.id, ruangan.nama, ruangan.x, ruangan.y, ruangan.panjang, ruangan.lebar)
-        val dDomain = daftar.map { Ruangan(it.id, it.nama, it.x, it.y, it.panjang, it.lebar) }
-        return jarakKeKiri(rDomain, dDomain)
-    }
-
     fun geserKeJarak(ruangan: Ruangan, daftar: List<Ruangan>, jarakBaru: Double): Double {
         val kandidatKiri = daftar.filter { other ->
             other.id != ruangan.id &&
+                other.x + other.panjang <= ruangan.x + 1e-9 &&
                 maxOf(0.0, minOf(ruangan.y + ruangan.lebar, other.y + other.lebar) - maxOf(ruangan.y, other.y)) > 1e-9
         }
-        val terdekat = kandidatKiri.maxByOrNull { it.x + it.panjang } ?: return ruangan.x
+        val terdekat = kandidatKiri.maxByOrNull { it.x + it.panjang } ?: return snap(ruangan.x)
         return snap(terdekat.x + terdekat.panjang + jarakBaru)
-    }
-
-    fun geserKeJarakEntity(ruangan: RuanganEntity, daftar: List<RuanganEntity>, jarakBaru: Double): Double {
-        val rDomain = Ruangan(ruangan.id, ruangan.nama, ruangan.x, ruangan.y, ruangan.panjang, ruangan.lebar)
-        val dDomain = daftar.map { Ruangan(it.id, it.nama, it.x, it.y, it.panjang, it.lebar) }
-        return geserKeJarak(rDomain, dDomain, jarakBaru)
     }
 
     fun ukuranDefaultDanNama(jenis: JenisRuangan, jumlahSejenis: Int): Pair<Pair<Double, Double>, String> {
@@ -131,9 +94,11 @@ object GeometriRuangan {
         return ukuran to "$namaLabel $nomor"
     }
 
-    fun parseMeter(teks: String): Double? {
+    fun parseMeter(teks: String, izinkanNol: Boolean = false): Double? {
         val bersih = teks.trim().replace(',', '.')
         val nilai = bersih.toDoubleOrNull() ?: return null
-        return if (nilai > 0.0) snap(nilai) else null
+        val valid = if (izinkanNol) nilai >= 0.0 else nilai > 0.0
+        if (!valid) return null
+        return BigDecimal.valueOf(nilai).setScale(2, RoundingMode.HALF_UP).toDouble()
     }
 }

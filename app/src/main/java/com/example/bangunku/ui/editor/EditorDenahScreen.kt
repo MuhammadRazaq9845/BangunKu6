@@ -6,6 +6,7 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -30,7 +32,6 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -45,9 +46,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -55,7 +58,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.tooling.preview.Preview
@@ -64,9 +69,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.bangunku.BangunKuApp
 import com.example.bangunku.data.JenisRuangan
 import com.example.bangunku.data.RuanganEntity
+import com.example.bangunku.domain.keDomain
 import com.example.bangunku.ui.components.BangunKuTopBar
 import com.example.bangunku.ui.components.PrimaryButton
 import com.example.bangunku.ui.theme.BangunKuTheme
+import com.example.bangunku.util.formatMeter
 
 // TODO(7b): Dinding, pintu, dan jendela di database BELUM ikut berubah saat ruangan diedit (akan dibentuk ulang di 7b).
 
@@ -126,7 +133,6 @@ fun EditorDenahScreen(
                 .fillMaxSize()
                 .padding(innerPadding),
         ) {
-            // Peringatan Tumpang Tindih
             if (daftarTumpangTindih.isNotEmpty()) {
                 Surface(
                     color = MaterialTheme.colorScheme.errorContainer,
@@ -151,7 +157,6 @@ fun EditorDenahScreen(
                 }
             }
 
-            // Kanvas 2D Editor
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -164,13 +169,13 @@ fun EditorDenahScreen(
                     drafGeser = drafGeser,
                     daftarTumpangTindih = daftarTumpangTindih,
                     onPilihRuangan = { id -> viewModel.pilihRuangan(id) },
-                    onGeser = { id, dx, dy -> viewModel.geser(id, dx, dy) },
+                    onMulaiGeser = { id -> viewModel.mulaiGeser(id) },
+                    onGeserKe = { totalDx, totalDy -> viewModel.geserKe(totalDx, totalDy) },
                     onSelesaiGeser = { viewModel.selesaiGeser() },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
 
-            // Baris Alat (Tambah Ruangan & Hapus)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -203,7 +208,6 @@ fun EditorDenahScreen(
                 }
             }
 
-            // Panel Properti Ruangan (Bila ada yang dipilih)
             if (ruanganTerpilih != null) {
                 PanelPropertiRuangan(
                     ruangan = ruanganTerpilih,
@@ -219,7 +223,6 @@ fun EditorDenahScreen(
         }
     }
 
-    // Dialog Tambah Ruangan
     if (dialogTambahTampil) {
         DialogPilihJenisRuangan(
             onDismiss = { dialogTambahTampil = false },
@@ -230,7 +233,6 @@ fun EditorDenahScreen(
         )
     }
 
-    // Dialog Hapus Ruangan
     if (dialogHapusTampil && ruanganTerpilih != null) {
         AlertDialog(
             onDismissRequest = { dialogHapusTampil = false },
@@ -266,162 +268,226 @@ fun KanvasEditorDenah(
     drafGeser: Pair<Double, Double>?,
     daftarTumpangTindih: Set<Long>,
     onPilihRuangan: (Long?) -> Unit,
-    onGeser: (Long, Double, Double) -> Unit,
+    onMulaiGeser: (Long) -> Unit,
+    onGeserKe: (Double, Double) -> Unit,
     onSelesaiGeser: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val textMeasurer = rememberTextMeasurer()
-
-    var panX by remember { mutableFloatStateOf(40f) }
-    var panY by remember { mutableFloatStateOf(40f) }
-    var zoom by remember { mutableFloatStateOf(40f) }
-
-    var autoFitDone by remember { mutableStateOf(false) }
-    LaunchedEffect(ruanganList) {
-        if (!autoFitDone) {
-            zoom = 40f
-            panX = 40f
-            panY = 40f
-            autoFitDone = true
-        }
-    }
-
-    val primaryColor = MaterialTheme.colorScheme.primary
-    val outlineColor = MaterialTheme.colorScheme.outline
+    val density = LocalDensity.current
     val bodyTextStyle = MaterialTheme.typography.bodySmall
 
-    Box(
-        modifier = modifier
-            .pointerInput(Unit) {
-                detectTapGestures { tapOffset ->
-                    val mX = (tapOffset.x - panX) / zoom
-                    val mY = (tapOffset.y - panY) / zoom
+    val currentRuanganList by rememberUpdatedState(ruanganList)
+    val currentRuanganTerpilihId by rememberUpdatedState(ruanganTerpilihId)
+    val currentDrafGeser by rememberUpdatedState(drafGeser)
 
-                    val hit = ruanganList.lastOrNull { r ->
-                        val rx = if (r.id == ruanganTerpilihId && drafGeser != null) drafGeser.first else r.x
-                        val ry = if (r.id == ruanganTerpilihId && drafGeser != null) drafGeser.second else r.y
-                        mX >= rx && mX <= rx + r.panjang && mY >= ry && mY <= ry + r.lebar
-                    }
+    val currentOnPilihRuangan by rememberUpdatedState(onPilihRuangan)
+    val currentOnMulaiGeser by rememberUpdatedState(onMulaiGeser)
+    val currentOnGeserKe by rememberUpdatedState(onGeserKe)
+    val currentOnSelesaiGeser by rememberUpdatedState(onSelesaiGeser)
 
-                    if (hit != null) {
-                        onPilihRuangan(hit.id)
-                    } else {
-                        onPilihRuangan(null)
-                    }
+    var panX by remember { mutableFloatStateOf(0f) }
+    var panY by remember { mutableFloatStateOf(0f) }
+    var zoom by remember { mutableFloatStateOf(40f) }
+
+    var totalDragPxX by remember { mutableFloatStateOf(0f) }
+    var totalDragPxY by remember { mutableFloatStateOf(0f) }
+    var isDraggingRoom by remember { mutableStateOf(false) }
+
+    BoxWithConstraints(modifier = modifier) {
+        val canvasWidthPx = constraints.maxWidth.toFloat()
+        val canvasHeightPx = constraints.maxHeight.toFloat()
+        val paddingPx = with(density) { 24.dp.toPx() }
+
+        var autoFitDone by remember { mutableStateOf(false) }
+        LaunchedEffect(currentRuanganList, canvasWidthPx, canvasHeightPx) {
+            if (!autoFitDone && canvasWidthPx > 0f && canvasHeightPx > 0f) {
+                if (currentRuanganList.isNotEmpty()) {
+                    val xMin = currentRuanganList.minOf { it.x }
+                    val xMax = currentRuanganList.maxOf { it.x + it.panjang }
+                    val yMin = currentRuanganList.minOf { it.y }
+                    val yMax = currentRuanganList.maxOf { it.y + it.lebar }
+                    val contentW = maxOf(1.0, xMax - xMin)
+                    val contentH = maxOf(1.0, yMax - yMin)
+
+                    val availW = canvasWidthPx - (paddingPx * 2)
+                    val availH = canvasHeightPx - (paddingPx * 2)
+
+                    val zoomW = availW / contentW
+                    val zoomH = availH / contentH
+                    zoom = minOf(zoomW, zoomH).toFloat().coerceIn(15f, 100f)
+
+                    panX = paddingPx - (xMin * zoom).toFloat()
+                    panY = paddingPx - (yMin * zoom).toFloat()
+                } else {
+                    val availW = canvasWidthPx - (paddingPx * 2)
+                    val availH = canvasHeightPx - (paddingPx * 2)
+                    zoom = minOf(availW / 10f, availH / 8f).coerceIn(15f, 100f)
+                    panX = paddingPx
+                    panY = paddingPx
                 }
+                autoFitDone = true
             }
-            .pointerInput(ruanganTerpilihId, drafGeser) {
-                detectTransformGestures { _, pan, zoomFactor, _ ->
-                    if (ruanganTerpilihId != null && pan != Offset.Zero) {
-                        val dxMeters = pan.x / zoom
-                        val dyMeters = pan.y / zoom
-                        onGeser(ruanganTerpilihId, dxMeters.toDouble(), dyMeters.toDouble())
-                        onSelesaiGeser()
-                    } else {
-                        zoom = (zoom * zoomFactor).coerceIn(15f, 120f)
-                        panX += pan.x
-                        panY += pan.y
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    detectTapGestures { tapOffset ->
+                        val mX = (tapOffset.x - panX) / zoom
+                        val mY = (tapOffset.y - panY) / zoom
+
+                        val hit = currentRuanganList.lastOrNull { r ->
+                            val rx = if (r.id == currentRuanganTerpilihId && currentDrafGeser != null) currentDrafGeser!!.first else r.x
+                            val ry = if (r.id == currentRuanganTerpilihId && currentDrafGeser != null) currentDrafGeser!!.second else r.y
+                            mX >= rx && mX <= rx + r.panjang && mY >= ry && mY <= ry + r.lebar
+                        }
+
+                        if (hit != null) {
+                            currentOnPilihRuangan(hit.id)
+                        } else {
+                            currentOnPilihRuangan(null)
+                        }
                     }
                 }
-            },
-    ) {
-        Canvas(modifier = Modifier.fillMaxSize()) {
-            val gridMeter = 1.0f
-            val canvasW = size.width
-            val canvasH = size.height
+                .pointerInput(Unit) {
+                    detectTransformGestures { centroid, pan, zoomFactor, _ ->
+                        val selectedId = currentRuanganTerpilihId
+                        val selectedRoom = currentRuanganList.firstOrNull { it.id == selectedId }
 
-            var curX = panX % (gridMeter * zoom)
-            var meterCountX = 0
-            while (curX < canvasW) {
-                val isFiveMeter = (meterCountX % 5 == 0)
-                drawLine(
-                    color = if (isFiveMeter) outlineColor.copy(alpha = 0.5f) else outlineColor.copy(alpha = 0.2f),
-                    start = Offset(curX, 0f),
-                    end = Offset(curX, canvasH),
-                    strokeWidth = if (isFiveMeter) 2f else 1f,
-                )
-                curX += gridMeter * zoom
-                meterCountX++
-            }
+                        val touchX = (centroid.x - panX) / zoom
+                        val touchY = (centroid.y - panY) / zoom
 
-            var curY = panY % (gridMeter * zoom)
-            var meterCountY = 0
-            while (curY < canvasH) {
-                val isFiveMeter = (meterCountY % 5 == 0)
-                drawLine(
-                    color = if (isFiveMeter) outlineColor.copy(alpha = 0.5f) else outlineColor.copy(alpha = 0.2f),
-                    start = Offset(0f, curY),
-                    end = Offset(canvasW, curY),
-                    strokeWidth = if (isFiveMeter) 2f else 1f,
-                )
-                curY += gridMeter * zoom
-                meterCountY++
-            }
+                        val isInsideSelected = selectedRoom != null &&
+                            touchX >= selectedRoom.x && touchX <= selectedRoom.x + selectedRoom.panjang &&
+                            touchY >= selectedRoom.y && touchY <= selectedRoom.y + selectedRoom.lebar
 
-            ruanganList.forEach { r ->
-                val isSelected = r.id == ruanganTerpilihId
-                val isOverlap = daftarTumpangTindih.contains(r.id)
+                        if (isInsideSelected && zoomFactor == 1.0f && pan != Offset.Zero) {
+                            if (!isDraggingRoom) {
+                                isDraggingRoom = true
+                                totalDragPxX = 0f
+                                totalDragPxY = 0f
+                                currentOnMulaiGeser(selectedId!!)
+                            }
+                            totalDragPxX += pan.x
+                            totalDragPxY += pan.y
 
-                val rx = if (isSelected && drafGeser != null) drafGeser.first else r.x
-                val ry = if (isSelected && drafGeser != null) drafGeser.second else r.y
+                            val dxMeters = totalDragPxX / zoom
+                            val dyMeters = totalDragPxY / zoom
+                            currentOnGeserKe(dxMeters.toDouble(), dyMeters.toDouble())
+                        } else {
+                            if (isDraggingRoom) {
+                                isDraggingRoom = false
+                                currentOnSelesaiGeser()
+                            }
+                            zoom = (zoom * zoomFactor).coerceIn(15f, 120f)
+                            panX += pan.x
+                            panY += pan.y
+                        }
+                    }
+                },
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val gridMeter = 1.0f
+                val canvasW = size.width
+                val canvasH = size.height
 
-                val leftPx = panX + (rx * zoom).toFloat()
-                val topPx = panY + (ry * zoom).toFloat()
-                val widthPx = (r.panjang * zoom).toFloat()
-                val heightPx = (r.lebar * zoom).toFloat()
-
-                val fillColor = when {
-                    isOverlap -> Color(0xFFFFCDD2)
-                    else -> warnaUntukJenis(r.jenis)
-                }
-
-                drawRoundRect(
-                    color = fillColor,
-                    topLeft = Offset(leftPx, topPx),
-                    size = Size(widthPx, heightPx),
-                    cornerRadius = CornerRadius(4f, 4f),
-                )
-
-                val borderColor = when {
-                    isOverlap -> Color(0xFFD32F2F)
-                    isSelected -> primaryColor
-                    else -> outlineColor
-                }
-                drawRoundRect(
-                    color = borderColor,
-                    topLeft = Offset(leftPx, topPx),
-                    size = Size(widthPx, heightPx),
-                    cornerRadius = CornerRadius(4f, 4f),
-                    style = Stroke(width = if (isSelected) 6f else 2f),
-                )
-
-                if (isSelected) {
-                    val handleRadius = 8f
-                    val corners = listOf(
-                        Offset(leftPx, topPx),
-                        Offset(leftPx + widthPx, topPx),
-                        Offset(leftPx, topPx + heightPx),
-                        Offset(leftPx + widthPx, topPx + heightPx),
+                var curX = panX % (gridMeter * zoom)
+                var meterCountX = 0
+                while (curX < canvasW) {
+                    val isFiveMeter = (meterCountX % 5 == 0)
+                    drawLine(
+                        color = if (isFiveMeter) Color.Gray.copy(alpha = 0.5f) else Color.Gray.copy(alpha = 0.2f),
+                        start = Offset(curX, 0f),
+                        end = Offset(curX, canvasH),
+                        strokeWidth = if (isFiveMeter) 2f else 1f,
                     )
-                    corners.forEach { corner ->
-                        drawCircle(color = primaryColor, radius = handleRadius, center = corner)
-                    }
+                    curX += gridMeter * zoom
+                    meterCountX++
                 }
 
-                val labelText = "${r.nama}\n${r.panjang} x ${r.lebar} m"
-                val measuredText = textMeasurer.measure(
-                    text = labelText,
-                    style = bodyTextStyle.copy(color = if (isOverlap) Color(0xFFB71C1C) else Color(0xFF1A1C1E)),
-                )
+                var curY = panY % (gridMeter * zoom)
+                var meterCountY = 0
+                while (curY < canvasH) {
+                    val isFiveMeter = (meterCountY % 5 == 0)
+                    drawLine(
+                        color = if (isFiveMeter) Color.Gray.copy(alpha = 0.5f) else Color.Gray.copy(alpha = 0.2f),
+                        start = Offset(0f, curY),
+                        end = Offset(canvasW, curY),
+                        strokeWidth = if (isFiveMeter) 2f else 1f,
+                    )
+                    curY += gridMeter * zoom
+                    meterCountY++
+                }
 
-                if (widthPx > 30f && heightPx > 20f) {
-                    drawText(
-                        textLayoutResult = measuredText,
-                        topLeft = Offset(
-                            leftPx + (widthPx - measuredText.size.width) / 2f,
-                            topPx + (heightPx - measuredText.size.height) / 2f,
+                currentRuanganList.forEach { r ->
+                    val isSelected = r.id == currentRuanganTerpilihId
+                    val isOverlap = daftarTumpangTindih.contains(r.id)
+
+                    val rx = if (isSelected && currentDrafGeser != null) currentDrafGeser!!.first else r.x
+                    val ry = if (isSelected && currentDrafGeser != null) currentDrafGeser!!.second else r.y
+
+                    val leftPx = panX + (rx * zoom).toFloat()
+                    val topPx = panY + (ry * zoom).toFloat()
+                    val widthPx = (r.panjang * zoom).toFloat()
+                    val heightPx = (r.lebar * zoom).toFloat()
+
+                    val fillColor = when {
+                        isOverlap -> Color(0xFFFFCDD2)
+                        else -> warnaUntukJenis(r.jenis)
+                    }
+
+                    drawRoundRect(
+                        color = fillColor,
+                        topLeft = Offset(leftPx, topPx),
+                        size = Size(widthPx, heightPx),
+                        cornerRadius = CornerRadius(4f, 4f),
+                    )
+
+                    val borderColor = when {
+                        isOverlap -> Color(0xFFD32F2F)
+                        isSelected -> Color(0xFF1E5AA8)
+                        else -> Color.Gray
+                    }
+                    drawRoundRect(
+                        color = borderColor,
+                        topLeft = Offset(leftPx, topPx),
+                        size = Size(widthPx, heightPx),
+                        cornerRadius = CornerRadius(4f, 4f),
+                        style = Stroke(width = if (isSelected) 6f else 2f),
+                    )
+
+                    if (isSelected) {
+                        val handleRadius = 8f
+                        val corners = listOf(
+                            Offset(leftPx, topPx),
+                            Offset(leftPx + widthPx, topPx),
+                            Offset(leftPx, topPx + heightPx),
+                            Offset(leftPx + widthPx, topPx + heightPx),
+                        )
+                        corners.forEach { corner ->
+                            drawCircle(color = Color(0xFF1E5AA8), radius = handleRadius, center = corner)
+                        }
+                    }
+
+                    val labelText = "${r.nama}\n${formatMeter(r.panjang)} x ${formatMeter(r.lebar)} m"
+                    val measuredText = textMeasurer.measure(
+                        text = labelText,
+                        style = bodyTextStyle.copy(
+                            color = if (isOverlap) Color(0xFFB71C1C) else Color(0xFF1A1C1E),
                         ),
                     )
+
+                    if (widthPx > 30f && heightPx > 20f) {
+                        drawText(
+                            textLayoutResult = measuredText,
+                            topLeft = Offset(
+                                leftPx + (widthPx - measuredText.size.width) / 2f,
+                                topPx + (heightPx - measuredText.size.height) / 2f,
+                            ),
+                        )
+                    }
                 }
             }
         }
@@ -435,14 +501,44 @@ private fun PanelPropertiRuangan(
     viewModel: EditorDenahViewModel,
     modifier: Modifier = Modifier,
 ) {
-    var namaInput by remember(ruangan.id, ruangan.nama) { mutableStateOf(ruangan.nama) }
-    var panjangInput by remember(ruangan.id, ruangan.panjang) { mutableStateOf(ruangan.panjang.toString()) }
-    var lebarInput by remember(ruangan.id, ruangan.lebar) { mutableStateOf(ruangan.lebar.toString()) }
-    var xInput by remember(ruangan.id, ruangan.x) { mutableStateOf(ruangan.x.toString()) }
-    var yInput by remember(ruangan.id, ruangan.y) { mutableStateOf(ruangan.y.toString()) }
+    var namaInput by remember(ruangan.id) { mutableStateOf(ruangan.nama) }
+    var panjangInput by remember(ruangan.id) { mutableStateOf(formatMeter(ruangan.panjang)) }
+    var lebarInput by remember(ruangan.id) { mutableStateOf(formatMeter(ruangan.lebar)) }
+    var xInput by remember(ruangan.id) { mutableStateOf(formatMeter(ruangan.x)) }
+    var yInput by remember(ruangan.id) { mutableStateOf(formatMeter(ruangan.y)) }
 
-    val jarakKiri = GeometriRuangan.jarakKeKiriEntity(ruangan, daftarRuangan)
-    var jarakInput by remember(ruangan.id, jarakKiri) { mutableStateOf(jarakKiri?.toString() ?: "") }
+    val domainList = remember(daftarRuangan) { daftarRuangan.map { it.keDomain() } }
+    val rDomain = remember(ruangan) { ruangan.keDomain() }
+    val jarakKiri = remember(rDomain, domainList) { GeometriRuangan.jarakKeKiri(rDomain, domainList) }
+    var jarakInput by remember(ruangan.id, jarakKiri) { mutableStateOf(if (jarakKiri != null) formatMeter(jarakKiri) else "") }
+
+    fun submitNama() {
+        val ok = viewModel.simpanNama(ruangan.id, namaInput)
+        if (!ok) namaInput = ruangan.nama
+    }
+
+    fun submitUkuran() {
+        val ok = viewModel.simpanUkuran(ruangan.id, panjangInput, lebarInput)
+        if (!ok) {
+            panjangInput = formatMeter(ruangan.panjang)
+            lebarInput = formatMeter(ruangan.lebar)
+        }
+    }
+
+    fun submitPosisi() {
+        val ok = viewModel.simpanPosisi(ruangan.id, xInput, yInput)
+        if (!ok) {
+            xInput = formatMeter(ruangan.x)
+            yInput = formatMeter(ruangan.y)
+        }
+    }
+
+    fun submitJarak() {
+        if (jarakKiri != null) {
+            val ok = viewModel.simpanJarakKiri(ruangan.id, jarakInput)
+            if (!ok) jarakInput = formatMeter(jarakKiri)
+        }
+    }
 
     Column(
         modifier = modifier.verticalScroll(rememberScrollState()),
@@ -452,88 +548,89 @@ private fun PanelPropertiRuangan(
 
         OutlinedTextField(
             value = namaInput,
-            onValueChange = {
-                namaInput = it
-                viewModel.ubahNama(ruangan.id, it)
-            },
+            onValueChange = { namaInput = it },
             label = { Text("Nama ruangan") },
             isError = viewModel.namaError != null,
             supportingText = viewModel.namaError?.let { { Text(it) } },
             singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submitNama() }),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { if (!it.isFocused) submitNama() },
         )
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = panjangInput,
-                onValueChange = {
-                    panjangInput = it
-                    viewModel.ubahUkuran(ruangan.id, it, lebarInput)
-                },
+                onValueChange = { panjangInput = it },
                 label = { Text("Panjang (m)") },
                 isError = viewModel.panjangError != null,
                 supportingText = viewModel.panjangError?.let { { Text(it) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submitUkuran() }),
                 singleLine = true,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .onFocusChanged { if (!it.isFocused) submitUkuran() },
             )
             OutlinedTextField(
                 value = lebarInput,
-                onValueChange = {
-                    lebarInput = it
-                    viewModel.ubahUkuran(ruangan.id, panjangInput, it)
-                },
+                onValueChange = { lebarInput = it },
                 label = { Text("Lebar (m)") },
                 isError = viewModel.lebarError != null,
                 supportingText = viewModel.lebarError?.let { { Text(it) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submitUkuran() }),
                 singleLine = true,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .onFocusChanged { if (!it.isFocused) submitUkuran() },
             )
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
                 value = xInput,
-                onValueChange = {
-                    xInput = it
-                    viewModel.ubahPosisi(ruangan.id, it, yInput)
-                },
+                onValueChange = { xInput = it },
                 label = { Text("Posisi X (m)") },
                 isError = viewModel.xError != null,
                 supportingText = viewModel.xError?.let { { Text(it) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submitPosisi() }),
                 singleLine = true,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .onFocusChanged { if (!it.isFocused) submitPosisi() },
             )
             OutlinedTextField(
                 value = yInput,
-                onValueChange = {
-                    yInput = it
-                    viewModel.ubahPosisi(ruangan.id, xInput, it)
-                },
+                onValueChange = { yInput = it },
                 label = { Text("Posisi Y (m)") },
                 isError = viewModel.yError != null,
                 supportingText = viewModel.yError?.let { { Text(it) } },
-                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submitPosisi() }),
                 singleLine = true,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .weight(1f)
+                    .onFocusChanged { if (!it.isFocused) submitPosisi() },
             )
         }
 
         OutlinedTextField(
             value = if (jarakKiri != null) jarakInput else "",
-            onValueChange = {
-                jarakInput = it
-                viewModel.ubahJarakKiri(ruangan.id, it)
-            },
+            onValueChange = { jarakInput = it },
             label = { Text("Jarak ke ruang sebelah kiri (m)") },
             enabled = jarakKiri != null,
             isError = viewModel.jarakError != null,
             supportingText = viewModel.jarakError?.let { { Text(it) } },
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submitJarak() }),
             singleLine = true,
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .onFocusChanged { if (!it.isFocused) submitJarak() },
         )
     }
 }

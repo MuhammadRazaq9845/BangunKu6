@@ -12,6 +12,7 @@ import com.example.bangunku.data.DenahRepository
 import com.example.bangunku.data.JenisRuangan
 import com.example.bangunku.data.ProyekRepository
 import com.example.bangunku.data.RuanganEntity
+import com.example.bangunku.domain.keDomain
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -35,7 +36,11 @@ class EditorDenahViewModel(
 
     val daftarTumpangTindih: StateFlow<Set<Long>> =
         denahLengkap.map { dl ->
-            if (dl != null) GeometriRuangan.cariDaftarTumpangTindihEntity(dl.ruangan) else emptySet()
+            if (dl != null) {
+                GeometriRuangan.cariDaftarTumpangTindih(dl.ruangan.map { it.keDomain() })
+            } else {
+                emptySet()
+            }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
     var ruanganTerpilihId by mutableStateOf<Long?>(null)
@@ -43,6 +48,8 @@ class EditorDenahViewModel(
 
     var drafGeser by mutableStateOf<Pair<Double, Double>?>(null)
         private set
+
+    private var posisiAwalGeser: Pair<Double, Double>? = null
 
     var namaError by mutableStateOf<String?>(null)
         private set
@@ -60,6 +67,7 @@ class EditorDenahViewModel(
     fun pilihRuangan(id: Long?) {
         ruanganTerpilihId = id
         drafGeser = null
+        posisiAwalGeser = null
         bersihkanError()
     }
 
@@ -77,8 +85,8 @@ class EditorDenahViewModel(
             val dl = denahLengkap.value ?: return@launch
             val sejenis = dl.ruangan.count { it.jenis == jenis }
             val (ukuranDefault, namaOtomatis) = GeometriRuangan.ukuranDefaultDanNama(jenis, sejenis)
-            val (xKosong, yKosong) = GeometriRuangan.cariTempatKosongEntity(
-                dl.ruangan,
+            val (xKosong, yKosong) = GeometriRuangan.cariTempatKosong(
+                dl.ruangan.map { it.keDomain() },
                 ukuranDefault.first,
                 ukuranDefault.second,
             )
@@ -98,123 +106,140 @@ class EditorDenahViewModel(
         }
     }
 
-    fun geser(id: Long, dx: Double, dy: Double) {
+    fun mulaiGeser(id: Long) {
         val dl = denahLengkap.value ?: return
         val r = dl.ruangan.firstOrNull { it.id == id } ?: return
-        val posAwal = drafGeser ?: (r.x to r.y)
-        val newX = maxOf(0.0, GeometriRuangan.snap(posAwal.first + dx))
-        val newY = maxOf(0.0, GeometriRuangan.snap(posAwal.second + dy))
+        posisiAwalGeser = r.x to r.y
+    }
+
+    fun geserKe(totalDxMeters: Double, totalDyMeters: Double) {
+        val id = ruanganTerpilihId ?: return
+        val dl = denahLengkap.value ?: return
+        val r = dl.ruangan.firstOrNull { it.id == id } ?: return
+        val posAwal = posisiAwalGeser ?: (r.x to r.y)
+
+        val newX = maxOf(0.0, GeometriRuangan.snap(posAwal.first + totalDxMeters, 0.1))
+        val newY = maxOf(0.0, GeometriRuangan.snap(posAwal.second + totalDyMeters, 0.1))
         drafGeser = newX to newY
     }
 
     fun selesaiGeser() {
         val id = ruanganTerpilihId ?: return
-        val draf = drafGeser ?: return
-        val dl = denahLengkap.value ?: return
-        val r = dl.ruangan.firstOrNull { it.id == id } ?: return
-
+        val draf = drafGeser
+        posisiAwalGeser = null
         drafGeser = null
-        if (draf.first != r.x || draf.second != r.y) {
-            viewModelScope.launch {
-                denahRepository.perbaruiRuangan(proyekId, r.copy(x = draf.first, y = draf.second))
+
+        if (draf != null) {
+            val dl = denahLengkap.value ?: return
+            val r = dl.ruangan.firstOrNull { it.id == id } ?: return
+            if (draf.first != r.x || draf.second != r.y) {
+                viewModelScope.launch {
+                    denahRepository.perbaruiRuangan(proyekId, r.copy(x = draf.first, y = draf.second))
+                }
             }
         }
     }
 
-    fun ubahNama(id: Long, namaBaru: String) {
+    fun batalGeser() {
+        posisiAwalGeser = null
+        drafGeser = null
+    }
+
+    fun simpanNama(id: Long, namaBaru: String): Boolean {
         val bersih = namaBaru.trim()
         if (bersih.isEmpty()) {
             namaError = "Nama tidak boleh kosong"
-            return
+            return false
         }
         namaError = null
-        val dl = denahLengkap.value ?: return
-        val r = dl.ruangan.firstOrNull { it.id == id } ?: return
+        val dl = denahLengkap.value ?: return false
+        val r = dl.ruangan.firstOrNull { it.id == id } ?: return false
         if (r.nama != bersih) {
             viewModelScope.launch {
                 denahRepository.perbaruiRuangan(proyekId, r.copy(nama = bersih))
             }
         }
+        return true
     }
 
-    fun ubahUkuran(id: Long, panjangStr: String, lebarStr: String) {
+    fun simpanUkuran(id: Long, panjangStr: String, lebarStr: String): Boolean {
         var valid = true
-        val pVal = GeometriRuangan.parseMeter(panjangStr)
+        val pVal = GeometriRuangan.parseMeter(panjangStr, izinkanNol = false)
         if (pVal == null || pVal <= 0.0 || pVal > 30.0) {
-            panjangError = "Panjang harus 0.1 - 30 m"
+            panjangError = "Panjang harus > 0 dan <= 30 m"
             valid = false
         } else {
             panjangError = null
         }
 
-        val lVal = GeometriRuangan.parseMeter(lebarStr)
+        val lVal = GeometriRuangan.parseMeter(lebarStr, izinkanNol = false)
         if (lVal == null || lVal <= 0.0 || lVal > 30.0) {
-            lebarError = "Lebar harus 0.1 - 30 m"
+            lebarError = "Lebar harus > 0 dan <= 30 m"
             valid = false
         } else {
             lebarError = null
         }
 
-        if (!valid || pVal == null || lVal == null) return
+        if (!valid || pVal == null || lVal == null) return false
 
-        val dl = denahLengkap.value ?: return
-        val r = dl.ruangan.firstOrNull { it.id == id } ?: return
+        val dl = denahLengkap.value ?: return false
+        val r = dl.ruangan.firstOrNull { it.id == id } ?: return false
         if (r.panjang != pVal || r.lebar != lVal) {
             viewModelScope.launch {
                 denahRepository.perbaruiRuangan(proyekId, r.copy(panjang = pVal, lebar = lVal))
             }
         }
+        return true
     }
 
-    fun ubahPosisi(id: Long, xStr: String, yStr: String) {
+    fun simpanPosisi(id: Long, xStr: String, yStr: String): Boolean {
         var valid = true
-        val xVal = GeometriRuangan.parseMeter(xStr)
-        if (xVal == null && xStr.trim() != "0" && xStr.trim() != "0.0" && xStr.trim() != "0,0") {
+        val xVal = GeometriRuangan.parseMeter(xStr, izinkanNol = true)
+        if (xVal == null) {
             xError = "Posisi X harus angka >= 0"
             valid = false
         } else {
             xError = null
         }
 
-        val yVal = GeometriRuangan.parseMeter(yStr)
-        if (yVal == null && yStr.trim() != "0" && yStr.trim() != "0.0" && yStr.trim() != "0,0") {
+        val yVal = GeometriRuangan.parseMeter(yStr, izinkanNol = true)
+        if (yVal == null) {
             yError = "Posisi Y harus angka >= 0"
             valid = false
         } else {
             yError = null
         }
 
-        val finalX = if (xStr.trim() == "0" || xStr.trim() == "0.0" || xStr.trim() == "0,0") 0.0 else xVal
-        val finalY = if (yStr.trim() == "0" || yStr.trim() == "0.0" || yStr.trim() == "0,0") 0.0 else yVal
+        if (!valid || xVal == null || yVal == null) return false
 
-        if (!valid || finalX == null || finalY == null) return
-
-        val dl = denahLengkap.value ?: return
-        val r = dl.ruangan.firstOrNull { it.id == id } ?: return
-        if (r.x != finalX || r.y != finalY) {
+        val dl = denahLengkap.value ?: return false
+        val r = dl.ruangan.firstOrNull { it.id == id } ?: return false
+        if (r.x != xVal || r.y != yVal) {
             viewModelScope.launch {
-                denahRepository.perbaruiRuangan(proyekId, r.copy(x = finalX, y = finalY))
+                denahRepository.perbaruiRuangan(proyekId, r.copy(x = xVal, y = yVal))
             }
         }
+        return true
     }
 
-    fun ubahJarakKiri(id: Long, jarakStr: String) {
-        val jVal = GeometriRuangan.parseMeter(jarakStr)
-        if (jVal == null && jarakStr.trim() != "0" && jarakStr.trim() != "0.0" && jarakStr.trim() != "0,0") {
+    fun simpanJarakKiri(id: Long, jarakStr: String): Boolean {
+        val jVal = GeometriRuangan.parseMeter(jarakStr, izinkanNol = true)
+        if (jVal == null) {
             jarakError = "Jarak harus angka >= 0"
-            return
+            return false
         }
-        val finalJarak = if (jarakStr.trim() == "0" || jarakStr.trim() == "0.0" || jarakStr.trim() == "0,0") 0.0 else (jVal ?: return)
         jarakError = null
 
-        val dl = denahLengkap.value ?: return
-        val r = dl.ruangan.firstOrNull { it.id == id } ?: return
-        val xBaru = GeometriRuangan.geserKeJarakEntity(r, dl.ruangan, finalJarak)
+        val dl = denahLengkap.value ?: return false
+        val r = dl.ruangan.firstOrNull { it.id == id } ?: return false
+        val listDomain = dl.ruangan.map { it.keDomain() }
+        val xBaru = GeometriRuangan.geserKeJarak(r.keDomain(), listDomain, jVal)
         if (r.x != xBaru) {
             viewModelScope.launch {
                 denahRepository.perbaruiRuangan(proyekId, r.copy(x = xBaru))
             }
         }
+        return true
     }
 
     fun hapusRuangan(id: Long) {

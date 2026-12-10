@@ -16,6 +16,10 @@ private val simbolIndonesia = DecimalFormatSymbols(Locale.forLanguageTag("id-ID"
 fun formatRupiah(jumlah: Long): String =
     "Rp " + DecimalFormat("#,##0", simbolIndonesia).format(jumlah)
 
+/** 3.0 -> "3", 1.5 -> "1,5", 3.25 -> "3,25" */
+fun formatMeter(nilai: Double): String =
+    DecimalFormat("#.##", simbolIndonesia).format(nilai)
+
 fun SatuanHarga.label(): String = when (this) {
     SatuanHarga.M2 -> "m²"
     SatuanHarga.UNIT -> "unit"
