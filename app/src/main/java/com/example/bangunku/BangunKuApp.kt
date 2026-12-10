@@ -31,7 +31,7 @@ class BangunKuApp : Application() {
     val materialRepository by lazy { MaterialRepository(database.materialDao()) }
     val templateRepository by lazy { TemplateRepository(database) }
     val proyekRepository by lazy { ProyekRepository(database) }
-    val denahRepository by lazy { DenahRepository(database.denahDao()) }
+    val denahRepository by lazy { DenahRepository(database.denahDao(), proyekRepository) }
 
     val sesiDataStore: SesiDataStore by lazy { SesiDataStore(applicationContext.dataStoreSesi) }
     val authRepository: AuthRepository by lazy {

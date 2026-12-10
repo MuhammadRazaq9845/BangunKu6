@@ -4,6 +4,7 @@ import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
+import androidx.room.Update
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -17,6 +18,15 @@ interface DenahDao {
 
     @Insert
     suspend fun sisipkanRuangan(daftar: List<RuanganEntity>)
+
+    @Insert
+    suspend fun sisipkanSatuRuangan(ruangan: RuanganEntity): Long
+
+    @Update
+    suspend fun perbaruiRuangan(ruangan: RuanganEntity)
+
+    @Query("DELETE FROM ruangan WHERE id = :id")
+    suspend fun hapusRuangan(id: Long)
 
     @Insert
     suspend fun sisipkanDinding(daftar: List<DindingEntity>): List<Long>
