@@ -48,8 +48,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -61,6 +63,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -76,6 +79,7 @@ import com.example.bangunku.ui.components.BangunKuTopBar
 import com.example.bangunku.ui.components.PrimaryButton
 import com.example.bangunku.ui.theme.BangunKuTheme
 import com.example.bangunku.util.formatMeter
+import kotlinx.coroutines.launch
 
 // TODO(7b): Dinding, pintu, dan jendela di database BELUM ikut berubah saat ruangan diedit (akan dibentuk ulang di 7b).
 
@@ -166,16 +170,25 @@ fun EditorDenahScreen(
                     .weight(1f)
                     .background(Color(0xFFF0F4F8)),
             ) {
+                val focusManager = LocalFocusManager.current
+                val scope = rememberCoroutineScope()
                 KanvasEditorDenah(
                     dataSudahDimuat = dataSudahDimuat,
                     ruanganList = ruanganList,
                     ruanganTerpilihId = ruanganTerpilihId,
                     drafGeser = drafGeser,
                     daftarTumpangTindih = daftarTumpangTindih,
-                    onPilihRuangan = { id -> viewModel.pilihRuangan(id) },
+                    onPilihRuangan = { id ->
+                        scope.launch {
+                            focusManager.clearFocus(force = true)
+                            withFrameNanos { }
+                            viewModel.pilihRuangan(id)
+                        }
+                    },
                     onMulaiGeser = { id -> viewModel.mulaiGeser(id) },
                     onGeserKe = { totalDx, totalDy -> viewModel.geserKe(totalDx, totalDy) },
                     onSelesaiGeser = { viewModel.selesaiGeser() },
+                    onBatalGeser = { viewModel.batalGeser() },
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -276,6 +289,7 @@ fun KanvasEditorDenah(
     onMulaiGeser: (Long) -> Unit,
     onGeserKe: (Double, Double) -> Unit,
     onSelesaiGeser: () -> Unit,
+    onBatalGeser: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val textMeasurer = rememberTextMeasurer()
@@ -290,6 +304,7 @@ fun KanvasEditorDenah(
     val currentOnMulaiGeser by rememberUpdatedState(onMulaiGeser)
     val currentOnGeserKe by rememberUpdatedState(onGeserKe)
     val currentOnSelesaiGeser by rememberUpdatedState(onSelesaiGeser)
+    val currentOnBatalGeser by rememberUpdatedState(onBatalGeser)
 
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
@@ -380,8 +395,10 @@ fun KanvasEditorDenah(
                             val pressedPointers = event.changes.filter { it.pressed }
 
                             if (pressedPointers.size > 1) {
-                                if (mode == 1 && hasStartedDragRoom) {
-                                    currentOnSelesaiGeser()
+                                if (mode == 1) {
+                                    if (hasStartedDragRoom) {
+                                        currentOnBatalGeser()
+                                    }
                                     hasStartedDragRoom = false
                                 }
                                 mode = 2
@@ -389,23 +406,25 @@ fun KanvasEditorDenah(
 
                             when (mode) {
                                 1 -> {
-                                    val change = event.changes.firstOrNull { it.pressed }
-                                    if (change != null) {
-                                        val delta = change.position - change.previousPosition
-                                        totalDragPxX += delta.x
-                                        totalDragPxY += delta.y
+                                    if (pressedPointers.size == 1) {
+                                        val change = event.changes.firstOrNull { it.pressed }
+                                        if (change != null) {
+                                            val delta = change.position - change.previousPosition
+                                            totalDragPxX += delta.x
+                                            totalDragPxY += delta.y
 
-                                        val dist = kotlin.math.hypot(totalDragPxX, totalDragPxY)
-                                        if (!hasStartedDragRoom && dist > touchSlop) {
-                                            hasStartedDragRoom = true
-                                            currentOnMulaiGeser(selectedId!!)
-                                        }
+                                            val dist = kotlin.math.hypot(totalDragPxX, totalDragPxY)
+                                            if (!hasStartedDragRoom && dist > touchSlop) {
+                                                hasStartedDragRoom = true
+                                                currentOnMulaiGeser(selectedId!!)
+                                            }
 
-                                        if (hasStartedDragRoom) {
-                                            change.consume()
-                                            val dxMeters = totalDragPxX / zoom
-                                            val dyMeters = totalDragPxY / zoom
-                                            currentOnGeserKe(dxMeters.toDouble(), dyMeters.toDouble())
+                                            if (hasStartedDragRoom) {
+                                                change.consume()
+                                                val dxMeters = totalDragPxX / zoom
+                                                val dyMeters = totalDragPxY / zoom
+                                                currentOnGeserKe(dxMeters.toDouble(), dyMeters.toDouble())
+                                            }
                                         }
                                     }
                                 }

@@ -16,11 +16,13 @@ import com.example.bangunku.domain.keDomain
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 class EditorDenahViewModel(
     private val denahRepository: DenahRepository,
@@ -127,16 +129,28 @@ class EditorDenahViewModel(
         val id = ruanganTerpilihId ?: return
         val draf = drafGeser
         posisiAwalGeser = null
-        drafGeser = null
 
         if (draf != null) {
-            val dl = denahLengkap.value ?: return
-            val r = dl.ruangan.firstOrNull { it.id == id } ?: return
-            if (draf.first != r.x || draf.second != r.y) {
+            val dl = denahLengkap.value
+            val r = dl?.ruangan?.firstOrNull { it.id == id }
+            if (r != null && (draf.first != r.x || draf.second != r.y)) {
                 viewModelScope.launch {
                     denahRepository.perbaruiRuangan(proyekId, r.copy(x = draf.first, y = draf.second))
+                    withTimeoutOrNull(1500) {
+                        denahLengkap.first { lengkap ->
+                            val updatedR = lengkap?.ruangan?.firstOrNull { it.id == id }
+                            updatedR != null && updatedR.x == draf.first && updatedR.y == draf.second
+                        }
+                    }
+                    if (drafGeser == draf) {
+                        drafGeser = null
+                    }
                 }
+            } else {
+                drafGeser = null
             }
+        } else {
+            drafGeser = null
         }
     }
 
