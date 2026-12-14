@@ -38,20 +38,21 @@ class BangunKuDatabaseTest {
     }
 
     @Test
-    fun seed_menghasilkan15MaterialDengan3PerKomponen() = runBlocking {
+    fun seed_menghasilkan14MaterialDenganJumlahPerKomponenSesuai() = runBlocking {
         DataAwal.isiJikaKosong(db)
         val semua = db.materialDao().semuaMaterial().first()
-        assertEquals(15, semua.size)
+        assertEquals(14, semua.size)
         JenisKomponen.entries.forEach { komponen ->
-            assertEquals(3, semua.count { it.komponen == komponen })
+            val expected = if (komponen == JenisKomponen.JENDELA) 2 else 3
+            assertEquals(expected, semua.count { it.komponen == komponen })
         }
     }
 
     @Test
-    fun seed_idempoten_dipanggilDuaKaliTetap15Material3Template() = runBlocking {
+    fun seed_idempoten_dipanggilDuaKaliTetap14Material3Template() = runBlocking {
         DataAwal.isiJikaKosong(db)
         DataAwal.isiJikaKosong(db)
-        assertEquals(15, db.materialDao().semuaMaterial().first().size)
+        assertEquals(14, db.materialDao().semuaMaterial().first().size)
         assertEquals(3, db.templateDao().semuaTemplate().first().size)
     }
 
@@ -282,7 +283,7 @@ class BangunKuDatabaseTest {
         val denahProyekAwal = db.denahDao().denahLengkap(proyekRepo.proyek(idProyek).first()!!.denahId).first()!!
 
         val ruanganEdit = denahProyekAwal.ruangan.first().copy(panjang = 99.0)
-        db.denahDao().sisipkanRuangan(listOf(ruanganEdit))
+        db.denahDao().perbaruiRuangan(ruanganEdit)
 
         val denahTemplateSetelah = db.denahDao().denahLengkap(templateTipe36.denahId).first()!!
         assertEquals(
@@ -346,11 +347,11 @@ class BangunKuDatabaseTest {
 
         val semuaMaterial = db.materialDao().semuaMaterial().first()
         val pilihanBabIV = mapOf(
-            JenisKomponen.DINDING to semuaMaterial.first { it.nama == "Batu bata" }.keDomain(),
-            JenisKomponen.PINTU to semuaMaterial.first { it.nama == "Kayu kamper" }.keDomain(),
-            JenisKomponen.JENDELA to semuaMaterial.first { it.nama == "Kayu kaca" }.keDomain(),
-            JenisKomponen.LANTAI to semuaMaterial.first { it.nama == "Keramik" }.keDomain(),
-            JenisKomponen.ATAP to semuaMaterial.first { it.nama == "Genteng" }.keDomain(),
+            JenisKomponen.DINDING to semuaMaterial.first { it.nama == "Bata merah 1/2 batu" }.keDomain(),
+            JenisKomponen.PINTU to semuaMaterial.first { it.nama == "Pintu PVC kamar mandi 70x195" }.keDomain(),
+            JenisKomponen.JENDELA to semuaMaterial.first { it.nama == "Jendela kayu + kaca (kusen dan daun)" }.keDomain(),
+            JenisKomponen.LANTAI to semuaMaterial.first { it.nama == "Keramik lantai 40x40" }.keDomain(),
+            JenisKomponen.ATAP to semuaMaterial.first { it.nama == "Genteng metal pasir" }.keDomain(),
         )
 
         val templates = db.templateDao().semuaTemplate().first()
@@ -360,6 +361,7 @@ class BangunKuDatabaseTest {
             val denahProyek = db.denahDao().denahLengkap(proyekRepo.proyek(idProyek).first()!!.denahId).first()!!
             val estimasi = KalkulatorEstimasi.hitung(denahProyek.keDomain(), pilihanBabIV, AsumsiRab(overheadPersen = 0.0, pajakPersen = 0.0, faktorAtap = 1.2))
             println("SUBTOTAL_CALCULATED: ${t.nama} = Rp ${estimasi.jumlahMaterial} (Total dengan OH+PPN = Rp ${estimasi.total})")
+            assertTrue("Jumlah material ${t.nama} harus > 0", estimasi.jumlahMaterial > 0)
         }
     }
 
