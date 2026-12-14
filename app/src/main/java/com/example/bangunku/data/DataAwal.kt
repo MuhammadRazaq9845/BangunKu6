@@ -1,6 +1,8 @@
 package com.example.bangunku.data
 
 import androidx.room.withTransaction
+import java.math.BigDecimal
+import java.math.RoundingMode
 import kotlin.math.abs
 import kotlin.math.hypot
 
@@ -32,6 +34,13 @@ object DataAwal {
     ) {
         val luas: Double get() = panjang * lebar
     }
+
+    data class Persegi(
+        val x: Double,
+        val y: Double,
+        val panjang: Double,
+        val lebar: Double,
+    )
 
     /** Bukaan (pintu/jendela) di salah satu sisi sebuah ruangan, ditaruh di tengah sisi itu. */
     data class BukaanAwal(val namaRuangan: String, val sisi: Sisi)
@@ -196,6 +205,9 @@ object DataAwal {
         }
     }
 
+    private fun round2(v: Double): Double =
+        BigDecimal.valueOf(v).setScale(2, RoundingMode.HALF_UP).toDouble()
+
     /**
      * Dinding dibentuk dari tepi tiap ruangan. Pada setiap garis (y tetap atau x tetap),
      * garis dipecah di semua titik pertemuan tepi ruangan, lalu hanya potongan yang
@@ -205,16 +217,22 @@ object DataAwal {
      * selalu berbatasan dengan himpunan ruangan yang sama sepanjang bentangnya.
      * Titik awal selalu yang koordinatnya lebih kecil (x1 < x2 atau y1 < y2).
      */
-    fun bentukDinding(ruangan: List<RuanganAwal>): List<SegmenDinding> {
+    fun bentukDinding(ruangan: List<RuanganAwal>): List<SegmenDinding> =
+        bentukDinding(ruangan.map { Persegi(it.x, it.y, it.panjang, it.lebar) })
+
+    @JvmName("bentukDindingPersegi")
+    fun bentukDinding(ruangan: List<Persegi>): List<SegmenDinding> {
         val garisHorizontal = sortedMapOf<Double, MutableList<Pair<Double, Double>>>() // y -> rentang x
         val garisVertikal = sortedMapOf<Double, MutableList<Pair<Double, Double>>>() // x -> rentang y
         for (r in ruangan) {
-            val kanan = r.x + r.panjang
-            val bawah = r.y + r.lebar
-            garisHorizontal.getOrPut(r.y) { mutableListOf() }.add(r.x to kanan)
-            garisHorizontal.getOrPut(bawah) { mutableListOf() }.add(r.x to kanan)
-            garisVertikal.getOrPut(r.x) { mutableListOf() }.add(r.y to bawah)
-            garisVertikal.getOrPut(kanan) { mutableListOf() }.add(r.y to bawah)
+            val rx = round2(r.x)
+            val ry = round2(r.y)
+            val rKanan = round2(r.x + r.panjang)
+            val rBawah = round2(r.y + r.lebar)
+            garisHorizontal.getOrPut(ry) { mutableListOf() }.add(rx to rKanan)
+            garisHorizontal.getOrPut(rBawah) { mutableListOf() }.add(rx to rKanan)
+            garisVertikal.getOrPut(rx) { mutableListOf() }.add(ry to rBawah)
+            garisVertikal.getOrPut(rKanan) { mutableListOf() }.add(ry to rBawah)
         }
         val hasil = mutableListOf<SegmenDinding>()
         for ((y, rentang) in garisHorizontal) {

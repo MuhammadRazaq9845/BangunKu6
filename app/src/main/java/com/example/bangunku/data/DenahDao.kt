@@ -59,4 +59,81 @@ interface DenahDao {
 
     @Query("DELETE FROM denah WHERE id = :id")
     suspend fun hapusDenah(id: Long)
+
+    @Transaction
+    @Query("SELECT * FROM denah WHERE id = :id")
+    suspend fun denahLengkapSekali(id: Long): DenahLengkap?
+
+    @Query("SELECT denahId FROM ruangan WHERE id = :id")
+    suspend fun denahIdDariRuangan(id: Long): Long?
+
+    @Transaction
+    suspend fun terapkanSinkron(denahId: Long, hasil: HasilSinkron) {
+        hapusPintuByDenah(denahId)
+        hapusJendelaByDenah(denahId)
+        hapusDindingByDenah(denahId)
+
+        if (hasil.dinding.isEmpty()) return
+
+        val dindingEntities = hasil.dinding.map { it.copy(id = 0, denahId = denahId) }
+        val idDinding = sisipkanDinding(dindingEntities)
+
+        if (hasil.pintu.isNotEmpty()) {
+            val pintuEntities = hasil.pintu.map { p ->
+                PintuEntity(
+                    denahId = denahId,
+                    dindingId = idDinding[p.indeksDinding],
+                    posisi = p.posisi,
+                    lebar = p.lebar,
+                    tinggi = p.tinggi,
+                )
+            }
+            sisipkanPintu(pintuEntities)
+        }
+
+        if (hasil.jendela.isNotEmpty()) {
+            val jendelaEntities = hasil.jendela.map { j ->
+                JendelaEntity(
+                    denahId = denahId,
+                    dindingId = idDinding[j.indeksDinding],
+                    posisi = j.posisi,
+                    lebar = j.lebar,
+                    tinggi = j.tinggi,
+                )
+            }
+            sisipkanJendela(jendelaEntities)
+        }
+    }
+
+    @Transaction
+    suspend fun sisipkanRuanganLaluSinkron(ruangan: RuanganEntity): Long {
+        val id = sisipkanSatuRuangan(ruangan)
+        val denah = denahLengkapSekali(ruangan.denahId)
+        if (denah != null) {
+            val hasil = SinkronDinding.hitung(denah)
+            terapkanSinkron(ruangan.denahId, hasil)
+        }
+        return id
+    }
+
+    @Transaction
+    suspend fun perbaruiRuanganLaluSinkron(ruangan: RuanganEntity) {
+        perbaruiRuangan(ruangan)
+        val denah = denahLengkapSekali(ruangan.denahId)
+        if (denah != null) {
+            val hasil = SinkronDinding.hitung(denah)
+            terapkanSinkron(ruangan.denahId, hasil)
+        }
+    }
+
+    @Transaction
+    suspend fun hapusRuanganLaluSinkron(idRuangan: Long) {
+        val denahId = denahIdDariRuangan(idRuangan) ?: return
+        hapusRuangan(idRuangan)
+        val denah = denahLengkapSekali(denahId)
+        if (denah != null) {
+            val hasil = SinkronDinding.hitung(denah)
+            terapkanSinkron(denahId, hasil)
+        }
+    }
 }
