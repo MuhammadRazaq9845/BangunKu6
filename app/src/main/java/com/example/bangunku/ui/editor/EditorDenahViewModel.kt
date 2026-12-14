@@ -10,15 +10,22 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.bangunku.data.DenahLengkap
 import com.example.bangunku.data.DenahRepository
 import com.example.bangunku.data.JenisRuangan
+import com.example.bangunku.data.MaterialRepository
+import com.example.bangunku.data.PilihanDefault
 import com.example.bangunku.data.ProyekRepository
 import com.example.bangunku.data.RuanganEntity
+import com.example.bangunku.domain.HasilEstimasi
+import com.example.bangunku.domain.KalkulatorEstimasi
 import com.example.bangunku.domain.keDomain
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -27,6 +34,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 class EditorDenahViewModel(
     private val denahRepository: DenahRepository,
     private val proyekRepository: ProyekRepository,
+    private val materialRepository: MaterialRepository,
     val proyekId: Long,
 ) : ViewModel() {
 
@@ -45,7 +53,26 @@ class EditorDenahViewModel(
             }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptySet())
 
+    val estimasi: StateFlow<HasilEstimasi?> =
+        combine(
+            denahLengkap,
+            materialRepository.semuaMaterial(),
+            proyekRepository.proyekDenganPilihan(proyekId),
+        ) { denah, material, pdp ->
+            if (denah == null) return@combine null
+            val pilihanList = pdp?.pilihan ?: emptyList()
+            val pilihanMap = PilihanDefault.bangun(material, pilihanList) ?: return@combine null
+            runCatching {
+                KalkulatorEstimasi.hitung(denah.keDomain(), pilihanMap, 0.05)
+            }.getOrNull()
+        }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
     var ruanganTerpilihId by mutableStateOf<Long?>(null)
+        private set
+
+    var dindingTerpilihId by mutableStateOf<Long?>(null)
         private set
 
     var drafGeser by mutableStateOf<Pair<Double, Double>?>(null)
@@ -66,11 +93,27 @@ class EditorDenahViewModel(
     var jarakError by mutableStateOf<String?>(null)
         private set
 
+    var tebalError by mutableStateOf<String?>(null)
+        private set
+    var tinggiError by mutableStateOf<String?>(null)
+        private set
+
     fun pilihRuangan(id: Long?) {
         ruanganTerpilihId = id
+        dindingTerpilihId = null
         drafGeser = null
         posisiAwalGeser = null
         bersihkanError()
+    }
+
+    fun pilihDinding(id: Long?) {
+        dindingTerpilihId = id
+        if (id != null) {
+            ruanganTerpilihId = null
+            drafGeser = null
+            posisiAwalGeser = null
+            bersihkanError()
+        }
     }
 
     fun bersihkanError() {
@@ -80,6 +123,8 @@ class EditorDenahViewModel(
         xError = null
         yError = null
         jarakError = null
+        tebalError = null
+        tinggiError = null
     }
 
     fun tambahRuangan(jenis: JenisRuangan) {
@@ -265,16 +310,69 @@ class EditorDenahViewModel(
         }
     }
 
+    fun simpanDinding(id: Long, tebalCmStr: String, tinggiStr: String): Boolean {
+        val tVal = ValidasiDinding.parseTebalMeter(tebalCmStr)
+        if (tVal == null) {
+            tebalError = "Tebal harus 1-50 cm"
+        } else {
+            tebalError = null
+        }
+
+        val tgVal = ValidasiDinding.parseTinggiMeter(tinggiStr)
+        if (tgVal == null) {
+            tinggiError = "Tinggi harus 1-10 m"
+        } else {
+            tinggiError = null
+        }
+
+        if (tVal == null || tgVal == null) return false
+
+        val dl = denahLengkap.value ?: return false
+        val d = dl.dinding.firstOrNull { it.id == id } ?: return false
+        if (d.tebal != tVal || d.tinggi != tgVal) {
+            viewModelScope.launch {
+                denahRepository.ubahDinding(proyekId, id, tVal, tgVal)
+            }
+        }
+        return true
+    }
+
+    fun terapkanKeSemuaDinding(tebalCmStr: String, tinggiStr: String): Boolean {
+        val tVal = ValidasiDinding.parseTebalMeter(tebalCmStr)
+        if (tVal == null) {
+            tebalError = "Tebal harus 1-50 cm"
+        } else {
+            tebalError = null
+        }
+
+        val tgVal = ValidasiDinding.parseTinggiMeter(tinggiStr)
+        if (tgVal == null) {
+            tinggiError = "Tinggi harus 1-10 m"
+        } else {
+            tinggiError = null
+        }
+
+        if (tVal == null || tgVal == null) return false
+
+        val dl = denahLengkap.value ?: return false
+        viewModelScope.launch {
+            denahRepository.ubahSemuaDinding(proyekId, dl.denah.id, tVal, tgVal)
+        }
+        return true
+    }
+
     companion object {
         fun pabrik(
             denahRepository: DenahRepository,
             proyekRepository: ProyekRepository,
+            materialRepository: MaterialRepository,
             proyekId: Long,
         ) = viewModelFactory {
             initializer {
                 EditorDenahViewModel(
                     denahRepository,
                     proyekRepository,
+                    materialRepository,
                     proyekId,
                 )
             }

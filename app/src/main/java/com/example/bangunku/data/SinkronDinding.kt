@@ -31,14 +31,60 @@ object SinkronDinding {
         val denahId = denah.denah.id
 
         val dindingBaru = segmenDindingBaru.map { seg ->
-            val matchOld = denah.dinding.find { old ->
+            val matchExact = denah.dinding.find { old ->
                 abs(min(old.x1, old.x2) - seg.x1) < 1e-6 &&
                         abs(min(old.y1, old.y2) - seg.y1) < 1e-6 &&
                         abs(max(old.x1, old.x2) - seg.x2) < 1e-6 &&
                         abs(max(old.y1, old.y2) - seg.y2) < 1e-6
             }
-            val tebal = matchOld?.tebal ?: denah.dinding.firstOrNull()?.tebal ?: 0.15
-            val tinggi = matchOld?.tinggi ?: denah.dinding.firstOrNull()?.tinggi ?: 3.0
+
+            val matchCollinear = if (matchExact == null) {
+                if (seg.horizontal) {
+                    denah.dinding
+                        .filter { old ->
+                            val oldHoriz = abs(old.y1 - old.y2) < 1e-6
+                            oldHoriz && abs(old.y1 - seg.y1) < 1e-6
+                        }
+                        .map { old ->
+                            val oldMinX = min(old.x1, old.x2)
+                            val oldMaxX = max(old.x1, old.x2)
+                            val overlap = max(0.0, min(seg.x2, oldMaxX) - max(seg.x1, oldMinX))
+                            old to overlap
+                        }
+                        .filter { it.second > 1e-6 }
+                        .maxByOrNull { it.second }?.first
+                } else {
+                    denah.dinding
+                        .filter { old ->
+                            val oldVert = abs(old.x1 - old.x2) < 1e-6
+                            oldVert && abs(old.x1 - seg.x1) < 1e-6
+                        }
+                        .map { old ->
+                            val oldMinY = min(old.y1, old.y2)
+                            val oldMaxY = max(old.y1, old.y2)
+                            val overlap = max(0.0, min(seg.y2, oldMaxY) - max(seg.y1, oldMinY))
+                            old to overlap
+                        }
+                        .filter { it.second > 1e-6 }
+                        .maxByOrNull { it.second }?.first
+                }
+            } else null
+
+            val matchMostFrequent = if (matchExact == null && matchCollinear == null && denah.dinding.isNotEmpty()) {
+                val counts = LinkedHashMap<Pair<Double, Double>, Int>()
+                for (w in denah.dinding) {
+                    val pair = w.tebal to w.tinggi
+                    counts[pair] = (counts[pair] ?: 0) + 1
+                }
+                counts.maxByOrNull { it.value }?.key
+            } else null
+
+            val (tebal, tinggi) = when {
+                matchExact != null -> matchExact.tebal to matchExact.tinggi
+                matchCollinear != null -> matchCollinear.tebal to matchCollinear.tinggi
+                matchMostFrequent != null -> matchMostFrequent.first to matchMostFrequent.second
+                else -> 0.15 to 3.0
+            }
 
             DindingEntity(
                 id = 0,

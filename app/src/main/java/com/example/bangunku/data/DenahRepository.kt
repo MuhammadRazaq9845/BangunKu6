@@ -37,5 +37,17 @@ class DenahRepository(
             }
         }
 
+    suspend fun ubahDinding(proyekId: Long, idDinding: Long, tebal: Double, tinggi: Double) =
+        withContext(Dispatchers.IO) {
+            dao.ubahDinding(idDinding, tebal, tinggi)
+            proyekRepository?.sentuhProyek(proyekId)
+        }
+
+    suspend fun ubahSemuaDinding(proyekId: Long, denahId: Long, tebal: Double, tinggi: Double) =
+        withContext(Dispatchers.IO) {
+            dao.ubahSemuaDinding(denahId, tebal, tinggi)
+            proyekRepository?.sentuhProyek(proyekId)
+        }
+
     suspend fun hapusDenah(id: Long) = dao.hapusDenah(id)
 }

@@ -239,4 +239,55 @@ class SinkronDindingTest {
         val hasil = SinkronDinding.hitung(denah)
         assertEquals(0, hasil.pintu.size)
     }
+
+    @Test
+    fun pewarisanAturan2_searahDanSegarisIrisanPanjang() {
+        val denahId = 1L
+        val r4x3 = RuanganEntity(id = 1, denahId = denahId, nama = "R", jenis = JenisRuangan.RUANG_TAMU, x = 0.0, y = 0.0, panjang = 4.0, lebar = 3.0)
+        val oldTop = DindingEntity(id = 1, denahId = denahId, x1 = 0.0, y1 = 0.0, x2 = 4.0, y2 = 0.0, tebal = 0.2, tinggi = 2.8)
+        val oldBottom = DindingEntity(id = 2, denahId = denahId, x1 = 0.0, y1 = 3.0, x2 = 4.0, y2 = 3.0, tebal = 0.1, tinggi = 2.5)
+
+        val r6x3 = r4x3.copy(panjang = 6.0)
+        val denahBaru = DenahLengkap(
+            denah = DenahEntity(id = denahId),
+            ruangan = listOf(r6x3),
+            dinding = listOf(oldTop, oldBottom),
+            pintu = emptyList(),
+            jendela = emptyList(),
+        )
+
+        val hasil = SinkronDinding.hitung(denahBaru)
+        val newTop = hasil.dinding.first { it.y1 == 0.0 && it.y2 == 0.0 }
+        val newBottom = hasil.dinding.first { it.y1 == 3.0 && it.y2 == 3.0 }
+
+        assertEquals(0.2, newTop.tebal, 1e-6)
+        assertEquals(2.8, newTop.tinggi, 1e-6)
+
+        assertEquals(0.1, newBottom.tebal, 1e-6)
+        assertEquals(2.5, newBottom.tinggi, 1e-6)
+    }
+
+    @Test
+    fun pewarisanAturan3_pasanganPalingSeringMuncul() {
+        val denahId = 1L
+        val w1 = DindingEntity(id = 1, denahId = denahId, x1 = 0.0, y1 = 0.0, x2 = 4.0, y2 = 0.0, tebal = 0.2, tinggi = 2.8)
+        val w2 = DindingEntity(id = 2, denahId = denahId, x1 = 0.0, y1 = 3.0, x2 = 4.0, y2 = 3.0, tebal = 0.2, tinggi = 2.8)
+        val w3 = DindingEntity(id = 3, denahId = denahId, x1 = 0.0, y1 = 0.0, x2 = 0.0, y2 = 3.0, tebal = 0.1, tinggi = 2.5)
+
+        val rNew = RuanganEntity(id = 10, denahId = denahId, nama = "R", jenis = JenisRuangan.RUANG_TAMU, x = 10.0, y = 10.0, panjang = 3.0, lebar = 3.0)
+
+        val denah = DenahLengkap(
+            denah = DenahEntity(id = denahId),
+            ruangan = listOf(rNew),
+            dinding = listOf(w1, w2, w3),
+            pintu = emptyList(),
+            jendela = emptyList(),
+        )
+
+        val hasil = SinkronDinding.hitung(denah)
+        hasil.dinding.forEach { d ->
+            assertEquals(0.2, d.tebal, 1e-6)
+            assertEquals(2.8, d.tinggi, 1e-6)
+        }
+    }
 }

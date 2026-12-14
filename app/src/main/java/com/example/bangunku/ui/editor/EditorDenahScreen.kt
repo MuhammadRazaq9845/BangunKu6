@@ -97,6 +97,7 @@ fun EditorDenahScreen(
         factory = EditorDenahViewModel.pabrik(
             app.denahRepository,
             app.proyekRepository,
+            app.materialRepository,
             proyekId,
         ),
     )

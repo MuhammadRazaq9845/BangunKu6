@@ -136,4 +136,10 @@ interface DenahDao {
             terapkanSinkron(denahId, hasil)
         }
     }
+
+    @Query("UPDATE dinding SET tebal = :tebal, tinggi = :tinggi WHERE id = :id")
+    suspend fun ubahDinding(id: Long, tebal: Double, tinggi: Double)
+
+    @Query("UPDATE dinding SET tebal = :tebal, tinggi = :tinggi WHERE denahId = :denahId")
+    suspend fun ubahSemuaDinding(denahId: Long, tebal: Double, tinggi: Double)
 }
