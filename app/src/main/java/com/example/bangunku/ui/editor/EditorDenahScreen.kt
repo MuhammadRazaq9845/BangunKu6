@@ -1,6 +1,7 @@
 package com.example.bangunku.ui.editor
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -13,11 +14,15 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -84,6 +89,7 @@ import com.example.bangunku.ui.theme.BangunKuTheme
 import com.example.bangunku.util.formatMeter
 import com.example.bangunku.util.formatRupiah
 import kotlin.math.hypot
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -165,7 +171,9 @@ fun EditorDenahScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(innerPadding),
+                .padding(innerPadding)
+                .consumeWindowInsets(innerPadding)
+                .imePadding(),
         ) {
             if (daftarTumpangTindih.isNotEmpty()) {
                 Surface(
@@ -819,6 +827,7 @@ private fun PanelPropertiDinding(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun FieldProperti(
     key: Any,
@@ -835,6 +844,9 @@ private fun FieldProperti(
     var text by remember(key, valueFormatted) { mutableStateOf(valueFormatted) }
     var isFocused by remember { mutableStateOf(false) }
     var hasBeenFocused by remember { mutableStateOf(false) }
+
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    val scope = rememberCoroutineScope()
 
     val currentText by rememberUpdatedState(text)
     val currentValueFormatted by rememberUpdatedState(valueFormatted)
@@ -869,11 +881,16 @@ private fun FieldProperti(
         keyboardActions = KeyboardActions(onDone = { submit() }),
         modifier = modifier
             .fillMaxWidth()
+            .bringIntoViewRequester(bringIntoViewRequester)
             .onFocusChanged { focusState ->
                 val wasFocused = isFocused
                 isFocused = focusState.isFocused
                 if (focusState.isFocused) {
                     hasBeenFocused = true
+                    scope.launch {
+                        delay(300)
+                        bringIntoViewRequester.bringIntoView()
+                    }
                 } else if (wasFocused && hasBeenFocused) {
                     submit()
                 }
