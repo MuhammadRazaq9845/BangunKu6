@@ -10,8 +10,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.bangunku.data.DenahLengkap
 import com.example.bangunku.data.DenahRepository
 import com.example.bangunku.data.JenisRuangan
+import com.example.bangunku.data.JendelaEntity
 import com.example.bangunku.data.MaterialRepository
 import com.example.bangunku.data.PilihanDefault
+import com.example.bangunku.data.PintuEntity
 import com.example.bangunku.data.ProyekRepository
 import com.example.bangunku.data.RuanganEntity
 import com.example.bangunku.domain.HasilEstimasi
@@ -98,7 +100,19 @@ class EditorDenahViewModel(
     var tinggiError by mutableStateOf<String?>(null)
         private set
 
+    var bukaanTerpilih by mutableStateOf<BukaanTerpilih?>(null)
+        private set
+    var lebarBukaanError by mutableStateOf<String?>(null)
+        private set
+    var tinggiBukaanError by mutableStateOf<String?>(null)
+        private set
+    var posisiBukaanError by mutableStateOf<String?>(null)
+        private set
+    var infoBukaanError by mutableStateOf<String?>(null)
+        private set
+
     fun pilihRuangan(id: Long?) {
+        bukaanTerpilih = null
         ruanganTerpilihId = id
         dindingTerpilihId = null
         drafGeser = null
@@ -107,11 +121,24 @@ class EditorDenahViewModel(
     }
 
     fun pilihDinding(id: Long?) {
+        bukaanTerpilih = null
         dindingTerpilihId = id
         if (id != null) {
             ruanganTerpilihId = null
             drafGeser = null
             posisiAwalGeser = null
+            bersihkanError()
+        }
+    }
+
+    fun pilihBukaan(jenis: JenisBukaan, id: Long?) {
+        if (id == null) {
+            bukaanTerpilih = null
+        } else {
+            bukaanTerpilih = BukaanTerpilih(jenis, id)
+            ruanganTerpilihId = null
+            dindingTerpilihId = null
+            drafGeser = null
             bersihkanError()
         }
     }
@@ -125,6 +152,10 @@ class EditorDenahViewModel(
         jarakError = null
         tebalError = null
         tinggiError = null
+        lebarBukaanError = null
+        tinggiBukaanError = null
+        posisiBukaanError = null
+        infoBukaanError = null
     }
 
     fun tambahRuangan(jenis: JenisRuangan) {
@@ -360,6 +391,142 @@ class EditorDenahViewModel(
         }
         return true
     }
+
+    fun tambahBukaan(jenis: JenisBukaan, idDinding: Long): Boolean {
+        val dl = denahLengkap.value ?: return false
+        val dinding = dl.dinding.firstOrNull { it.id == idDinding } ?: return false
+        val panjangDinding = kotlin.math.hypot(dinding.x2 - dinding.x1, dinding.y2 - dinding.y1)
+
+        val (defLebar, defTinggi) = when (jenis) {
+            JenisBukaan.PINTU -> 0.9 to 2.1
+            JenisBukaan.JENDELA -> 1.2 to 1.0
+        }
+
+        val lebar = ValidasiBukaan.round2(minOf(defLebar, panjangDinding))
+        val tinggi = ValidasiBukaan.round2(minOf(defTinggi, dinding.tinggi))
+
+        val bukaanLain = mutableListOf<Pair<Double, Double>>()
+        dl.pintu.filter { it.dindingId == idDinding }.forEach { bukaanLain.add(it.posisi to it.lebar) }
+        dl.jendela.filter { it.dindingId == idDinding }.forEach { bukaanLain.add(it.posisi to it.lebar) }
+
+        val posisi = ValidasiBukaan.cariPosisiKosong(panjangDinding, lebar, bukaanLain)
+        if (posisi == null) {
+            infoBukaanError = "Tidak ada ruang kosong di dinding ini"
+            return false
+        }
+        infoBukaanError = null
+
+        viewModelScope.launch {
+            val idBaru = when (jenis) {
+                JenisBukaan.PINTU -> {
+                    denahRepository.tambahPintu(
+                        proyekId,
+                        PintuEntity(
+                            denahId = dl.denah.id,
+                            dindingId = idDinding,
+                            posisi = posisi,
+                            lebar = lebar,
+                            tinggi = tinggi,
+                        )
+                    )
+                }
+                JenisBukaan.JENDELA -> {
+                    denahRepository.tambahJendela(
+                        proyekId,
+                        JendelaEntity(
+                            denahId = dl.denah.id,
+                            dindingId = idDinding,
+                            posisi = posisi,
+                            lebar = lebar,
+                            tinggi = tinggi,
+                        )
+                    )
+                }
+            }
+            pilihBukaan(jenis, idBaru)
+        }
+        return true
+    }
+
+    fun simpanBukaan(
+        jenis: JenisBukaan,
+        id: Long,
+        lebarStr: String,
+        tinggiStr: String,
+        posisiStr: String,
+    ): Boolean {
+        val lebar = ValidasiBukaan.parseUkuran(lebarStr)
+        val tinggi = ValidasiBukaan.parseUkuran(tinggiStr)
+        val posisi = ValidasiBukaan.parseUkuran(posisiStr)
+
+        val dl = denahLengkap.value ?: return false
+        val info = when (jenis) {
+            JenisBukaan.PINTU -> {
+                val pintu = dl.pintu.firstOrNull { it.id == id } ?: return false
+                val dinding = dl.dinding.firstOrNull { it.id == pintu.dindingId } ?: return false
+                val panjangDinding = kotlin.math.hypot(dinding.x2 - dinding.x1, dinding.y2 - dinding.y1)
+                val lain = mutableListOf<Pair<Double, Double>>()
+                dl.pintu.filter { it.dindingId == pintu.dindingId && it.id != id }.forEach { lain.add(it.posisi to it.lebar) }
+                dl.jendela.filter { it.dindingId == pintu.dindingId }.forEach { lain.add(it.posisi to it.lebar) }
+                InfoDinding(pintu.dindingId, panjangDinding, dinding.tinggi, lain)
+            }
+            JenisBukaan.JENDELA -> {
+                val jendela = dl.jendela.firstOrNull { it.id == id } ?: return false
+                val dinding = dl.dinding.firstOrNull { it.id == jendela.dindingId } ?: return false
+                val panjangDinding = kotlin.math.hypot(dinding.x2 - dinding.x1, dinding.y2 - dinding.y1)
+                val lain = mutableListOf<Pair<Double, Double>>()
+                dl.pintu.filter { it.dindingId == jendela.dindingId }.forEach { lain.add(it.posisi to it.lebar) }
+                dl.jendela.filter { it.dindingId == jendela.dindingId && it.id != id }.forEach { lain.add(it.posisi to it.lebar) }
+                InfoDinding(jendela.dindingId, panjangDinding, dinding.tinggi, lain)
+            }
+        }
+
+        val hasilVal = ValidasiBukaan.periksa(lebar, tinggi, posisi, info.panjangDinding, info.tinggiDinding, info.bukaanLain)
+        lebarBukaanError = hasilVal.lebarError
+        tinggiBukaanError = hasilVal.tinggiError
+        posisiBukaanError = hasilVal.posisiError
+
+        if (!hasilVal.valid || lebar == null || tinggi == null || posisi == null) {
+            return false
+        }
+
+        when (jenis) {
+            JenisBukaan.PINTU -> {
+                val pintu = dl.pintu.firstOrNull { it.id == id } ?: return false
+                if (pintu.lebar != lebar || pintu.tinggi != tinggi || pintu.posisi != posisi) {
+                    viewModelScope.launch {
+                        denahRepository.ubahPintu(proyekId, pintu.copy(lebar = lebar, tinggi = tinggi, posisi = posisi))
+                    }
+                }
+            }
+            JenisBukaan.JENDELA -> {
+                val jendela = dl.jendela.firstOrNull { it.id == id } ?: return false
+                if (jendela.lebar != lebar || jendela.tinggi != tinggi || jendela.posisi != posisi) {
+                    viewModelScope.launch {
+                        denahRepository.ubahJendela(proyekId, jendela.copy(lebar = lebar, tinggi = tinggi, posisi = posisi))
+                    }
+                }
+            }
+        }
+        return true
+    }
+
+    fun hapusBukaan(jenis: JenisBukaan, id: Long) {
+        viewModelScope.launch {
+            when (jenis) {
+                JenisBukaan.PINTU -> denahRepository.hapusPintu(proyekId, id)
+                JenisBukaan.JENDELA -> denahRepository.hapusJendela(proyekId, id)
+            }
+            bukaanTerpilih = null
+        }
+    }
+
+    private data class InfoDinding(
+        val dindingId: Long,
+        val panjangDinding: Double,
+        val tinggiDinding: Double,
+        val bukaanLain: List<Pair<Double, Double>>,
+    )
 
     companion object {
         fun pabrik(

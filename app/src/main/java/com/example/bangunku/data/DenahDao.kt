@@ -35,7 +35,25 @@ interface DenahDao {
     suspend fun sisipkanPintu(daftar: List<PintuEntity>)
 
     @Insert
+    suspend fun sisipkanSatuPintu(p: PintuEntity): Long
+
+    @Update
+    suspend fun perbaruiPintu(p: PintuEntity)
+
+    @Query("DELETE FROM pintu WHERE id = :id")
+    suspend fun hapusPintu(id: Long)
+
+    @Insert
     suspend fun sisipkanJendela(daftar: List<JendelaEntity>)
+
+    @Insert
+    suspend fun sisipkanSatuJendela(j: JendelaEntity): Long
+
+    @Update
+    suspend fun perbaruiJendela(j: JendelaEntity)
+
+    @Query("DELETE FROM jendela WHERE id = :id")
+    suspend fun hapusJendela(id: Long)
 
     @Query("DELETE FROM ruangan WHERE denahId = :denahId")
     suspend fun hapusRuanganByDenah(denahId: Long)
