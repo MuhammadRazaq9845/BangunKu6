@@ -15,6 +15,7 @@ class ValidasiDindingTest {
         assertNull(ValidasiDinding.parseTebalMeter("0"))
         assertNull(ValidasiDinding.parseTebalMeter("51"))
         assertNull(ValidasiDinding.parseTebalMeter("abc"))
+        assertNull(ValidasiDinding.parseTebalMeter("NaN"))
     }
 
     @Test
@@ -24,5 +25,6 @@ class ValidasiDindingTest {
         assertEquals(10.0, ValidasiDinding.parseTinggiMeter("10")!!, 1e-6)
         assertNull(ValidasiDinding.parseTinggiMeter("0.5"))
         assertNull(ValidasiDinding.parseTinggiMeter("10.01"))
+        assertNull(ValidasiDinding.parseTinggiMeter("NaN"))
     }
 }

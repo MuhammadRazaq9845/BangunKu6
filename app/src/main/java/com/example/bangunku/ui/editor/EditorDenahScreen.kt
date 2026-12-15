@@ -65,6 +65,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.rememberTextMeasurer
@@ -72,6 +73,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.bangunku.BangunKuApp
+import com.example.bangunku.data.DataAwal
+import com.example.bangunku.data.DindingEntity
 import com.example.bangunku.data.JenisRuangan
 import com.example.bangunku.data.RuanganEntity
 import com.example.bangunku.domain.keDomain
@@ -79,9 +82,9 @@ import com.example.bangunku.ui.components.BangunKuTopBar
 import com.example.bangunku.ui.components.PrimaryButton
 import com.example.bangunku.ui.theme.BangunKuTheme
 import com.example.bangunku.util.formatMeter
+import com.example.bangunku.util.formatRupiah
+import kotlin.math.hypot
 import kotlinx.coroutines.launch
-
-// TODO(7b): Dinding, pintu, dan jendela di database BELUM ikut berubah saat ruangan diedit (akan dibentuk ulang di 7b).
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -104,7 +107,9 @@ fun EditorDenahScreen(
 
     val denahLengkap by viewModel.denahLengkap.collectAsState()
     val daftarTumpangTindih by viewModel.daftarTumpangTindih.collectAsState()
+    val estimasi by viewModel.estimasi.collectAsState()
     val ruanganTerpilihId = viewModel.ruanganTerpilihId
+    val dindingTerpilihId = viewModel.dindingTerpilihId
     val drafGeser = viewModel.drafGeser
 
     var dialogTambahTampil by remember { mutableStateOf(false) }
@@ -112,13 +117,34 @@ fun EditorDenahScreen(
 
     val dataSudahDimuat = denahLengkap != null
     val ruanganList = denahLengkap?.ruangan ?: emptyList()
+    val dindingList = denahLengkap?.dinding ?: emptyList()
     val ruanganTerpilih = ruanganList.firstOrNull { it.id == ruanganTerpilihId }
+    val dindingTerpilih = dindingList.firstOrNull { it.id == dindingTerpilihId }
 
     Scaffold(
         topBar = {
             BangunKuTopBar(
                 title = "Editor Denah",
                 onBackClick = onBackClick,
+                actions = {
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        modifier = Modifier.padding(end = 16.dp),
+                    ) {
+                        Text(
+                            text = "Estimasi",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        val teksHarga = estimasi?.let { formatRupiah(it.totalBiaya) } ?: "-"
+                        Text(
+                            text = teksHarga,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
+                },
             )
         },
         bottomBar = {
@@ -176,7 +202,9 @@ fun EditorDenahScreen(
                 KanvasEditorDenah(
                     dataSudahDimuat = dataSudahDimuat,
                     ruanganList = ruanganList,
+                    dindingList = dindingList,
                     ruanganTerpilihId = ruanganTerpilihId,
+                    dindingTerpilihId = dindingTerpilihId,
                     drafGeser = drafGeser,
                     daftarTumpangTindih = daftarTumpangTindih,
                     onPilihRuangan = { id ->
@@ -184,6 +212,13 @@ fun EditorDenahScreen(
                             focusManager.clearFocus(force = true)
                             withFrameNanos { }
                             viewModel.pilihRuangan(id)
+                        }
+                    },
+                    onPilihDinding = { id ->
+                        scope.launch {
+                            focusManager.clearFocus(force = true)
+                            withFrameNanos { }
+                            viewModel.pilihDinding(id)
                         }
                     },
                     onMulaiGeser = { id -> viewModel.mulaiGeser(id) },
@@ -237,6 +272,16 @@ fun EditorDenahScreen(
                         .background(MaterialTheme.colorScheme.surface)
                         .padding(horizontal = 16.dp, vertical = 8.dp),
                 )
+            } else if (dindingTerpilih != null) {
+                PanelPropertiDinding(
+                    dinding = dindingTerpilih,
+                    viewModel = viewModel,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(200.dp)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                )
             }
         }
     }
@@ -283,10 +328,13 @@ fun EditorDenahScreen(
 fun KanvasEditorDenah(
     dataSudahDimuat: Boolean,
     ruanganList: List<RuanganEntity>,
+    dindingList: List<DindingEntity>,
     ruanganTerpilihId: Long?,
+    dindingTerpilihId: Long?,
     drafGeser: Pair<Double, Double>?,
     daftarTumpangTindih: Set<Long>,
     onPilihRuangan: (Long?) -> Unit,
+    onPilihDinding: (Long?) -> Unit,
     onMulaiGeser: (Long) -> Unit,
     onGeserKe: (Double, Double) -> Unit,
     onSelesaiGeser: () -> Unit,
@@ -298,14 +346,30 @@ fun KanvasEditorDenah(
     val bodyTextStyle = MaterialTheme.typography.bodySmall
 
     val currentRuanganList by rememberUpdatedState(ruanganList)
+    val currentDindingList by rememberUpdatedState(dindingList)
     val currentRuanganTerpilihId by rememberUpdatedState(ruanganTerpilihId)
+    val currentDindingTerpilihId by rememberUpdatedState(dindingTerpilihId)
     val currentDrafGeser by rememberUpdatedState(drafGeser)
 
     val currentOnPilihRuangan by rememberUpdatedState(onPilihRuangan)
+    val currentOnPilihDinding by rememberUpdatedState(onPilihDinding)
     val currentOnMulaiGeser by rememberUpdatedState(onMulaiGeser)
     val currentOnGeserKe by rememberUpdatedState(onGeserKe)
     val currentOnSelesaiGeser by rememberUpdatedState(onSelesaiGeser)
     val currentOnBatalGeser by rememberUpdatedState(onBatalGeser)
+
+    val drafDindingList = remember(ruanganList, drafGeser, ruanganTerpilihId) {
+        if (drafGeser != null) {
+            val persegiList = ruanganList.map { r ->
+                val rx = if (r.id == ruanganTerpilihId) drafGeser.first else r.x
+                val ry = if (r.id == ruanganTerpilihId) drafGeser.second else r.y
+                DataAwal.Persegi(rx, ry, r.panjang, r.lebar)
+            }
+            DataAwal.bentukDinding(persegiList)
+        } else {
+            emptyList()
+        }
+    }
 
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
@@ -354,6 +418,21 @@ fun KanvasEditorDenah(
                     detectTapGestures { tapOffset ->
                         val mX = (tapOffset.x - panX) / zoom
                         val mY = (tapOffset.y - panY) / zoom
+
+                        if (currentDrafGeser == null) {
+                            val toleransiPx = with(density) { 14.dp.toPx() }
+                            val toleransiMeter = (toleransiPx / zoom).toDouble()
+                            val dindingId = GeometriDinding.cariDindingTerdekat(
+                                x = mX.toDouble(),
+                                y = mY.toDouble(),
+                                dinding = currentDindingList,
+                                toleransiMeter = toleransiMeter,
+                            )
+                            if (dindingId != null) {
+                                currentOnPilihDinding(dindingId)
+                                return@detectTapGestures
+                            }
+                        }
 
                         val hit = currentRuanganList.lastOrNull { r ->
                             val rx = if (r.id == currentRuanganTerpilihId && currentDrafGeser != null) currentDrafGeser!!.first else r.x
@@ -550,6 +629,39 @@ fun KanvasEditorDenah(
                         )
                     }
                 }
+
+                if (currentDrafGeser != null) {
+                    drafDindingList.forEach { s ->
+                        val x1Px = panX + (s.x1 * zoom).toFloat()
+                        val y1Px = panY + (s.y1 * zoom).toFloat()
+                        val x2Px = panX + (s.x2 * zoom).toFloat()
+                        val y2Px = panY + (s.y2 * zoom).toFloat()
+                        drawLine(
+                            color = Color(0xFF37474F),
+                            start = Offset(x1Px, y1Px),
+                            end = Offset(x2Px, y2Px),
+                            strokeWidth = 3f,
+                        )
+                    }
+                } else {
+                    currentDindingList.forEach { d ->
+                        val isSelected = d.id == currentDindingTerpilihId
+                        val x1Px = panX + (d.x1 * zoom).toFloat()
+                        val y1Px = panY + (d.y1 * zoom).toFloat()
+                        val x2Px = panX + (d.x2 * zoom).toFloat()
+                        val y2Px = panY + (d.y2 * zoom).toFloat()
+                        val baseWidth = maxOf(3f, (d.tebal * zoom).toFloat())
+                        val strokeWidth = if (isSelected) baseWidth + 3f else baseWidth
+                        val color = if (isSelected) Color(0xFF1E5AA8) else Color(0xFF37474F)
+
+                        drawLine(
+                            color = color,
+                            start = Offset(x1Px, y1Px),
+                            end = Offset(x2Px, y2Px),
+                            strokeWidth = strokeWidth,
+                        )
+                    }
+                }
             }
         }
     }
@@ -574,7 +686,7 @@ private fun PanelPropertiRuangan(
 
         // Nama
         FieldProperti(
-            ruanganId = ruangan.id,
+            key = ruangan.id,
             label = "Nama ruangan",
             valueFormatted = ruangan.nama,
             error = viewModel.namaError,
@@ -585,7 +697,7 @@ private fun PanelPropertiRuangan(
         // Panjang & Lebar
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FieldProperti(
-                ruanganId = ruangan.id,
+                key = ruangan.id,
                 label = "Panjang (m)",
                 valueFormatted = formatMeter(ruangan.panjang),
                 error = viewModel.panjangError,
@@ -594,7 +706,7 @@ private fun PanelPropertiRuangan(
                 modifier = Modifier.weight(1f),
             )
             FieldProperti(
-                ruanganId = ruangan.id,
+                key = ruangan.id,
                 label = "Lebar (m)",
                 valueFormatted = formatMeter(ruangan.lebar),
                 error = viewModel.lebarError,
@@ -607,7 +719,7 @@ private fun PanelPropertiRuangan(
         // Posisi X & Y
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FieldProperti(
-                ruanganId = ruangan.id,
+                key = ruangan.id,
                 label = "Posisi X (m)",
                 valueFormatted = formatMeter(ruangan.x),
                 error = viewModel.xError,
@@ -616,7 +728,7 @@ private fun PanelPropertiRuangan(
                 modifier = Modifier.weight(1f),
             )
             FieldProperti(
-                ruanganId = ruangan.id,
+                key = ruangan.id,
                 label = "Posisi Y (m)",
                 valueFormatted = formatMeter(ruangan.y),
                 error = viewModel.yError,
@@ -628,7 +740,7 @@ private fun PanelPropertiRuangan(
 
         // Jarak ke ruang sebelah kiri
         FieldProperti(
-            ruanganId = ruangan.id,
+            key = ruangan.id,
             label = "Jarak ke ruang sebelah kiri (m)",
             valueFormatted = if (jarakKiri != null) formatMeter(jarakKiri) else "",
             error = viewModel.jarakError,
@@ -640,18 +752,87 @@ private fun PanelPropertiRuangan(
 }
 
 @Composable
+private fun PanelPropertiDinding(
+    dinding: DindingEntity,
+    viewModel: EditorDenahViewModel,
+    modifier: Modifier = Modifier,
+) {
+    val panjang = hypot(dinding.x2 - dinding.x1, dinding.y2 - dinding.y1)
+    val tebalCmFormatted = formatMeter(dinding.tebal * 100)
+    val tinggiFormatted = formatMeter(dinding.tinggi)
+
+    val key = remember(dinding.id, dinding.tebal, dinding.tinggi) {
+        Triple(dinding.id, dinding.tebal, dinding.tinggi)
+    }
+
+    var tebalInput by remember(key) { mutableStateOf(tebalCmFormatted) }
+    var tinggiInput by remember(key) { mutableStateOf(tinggiFormatted) }
+
+    Column(
+        modifier = modifier.verticalScroll(rememberScrollState()),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        Text(
+            text = "Dinding (panjang ${formatMeter(panjang)} m)",
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.primary,
+        )
+
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FieldProperti(
+                key = key,
+                label = "Tebal (cm)",
+                valueFormatted = tebalCmFormatted,
+                error = viewModel.tebalError,
+                keyboardType = KeyboardType.Number,
+                onValueChange = { tebalInput = it },
+                onSave = { text ->
+                    tebalInput = text
+                    viewModel.simpanDinding(dinding.id, text, tinggiInput)
+                },
+                modifier = Modifier.weight(1f),
+            )
+            FieldProperti(
+                key = key,
+                label = "Tinggi (m)",
+                valueFormatted = tinggiFormatted,
+                error = viewModel.tinggiError,
+                keyboardType = KeyboardType.Number,
+                onValueChange = { tinggiInput = it },
+                onSave = { text ->
+                    tinggiInput = text
+                    viewModel.simpanDinding(dinding.id, tebalInput, text)
+                },
+                modifier = Modifier.weight(1f),
+            )
+        }
+
+        OutlinedButton(
+            onClick = {
+                viewModel.terapkanKeSemuaDinding(tebalInput, tinggiInput)
+            },
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Text("Terapkan ke semua dinding")
+        }
+    }
+}
+
+@Composable
 private fun FieldProperti(
-    ruanganId: Long,
+    key: Any,
     label: String,
     valueFormatted: String,
     error: String?,
     enabled: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text,
     isNameField: Boolean = false,
+    onValueChange: ((String) -> Unit)? = null,
     onSave: (String) -> Boolean,
     modifier: Modifier = Modifier,
 ) {
-    var text by remember(ruanganId, valueFormatted) { mutableStateOf(valueFormatted) }
+    var text by remember(key, valueFormatted) { mutableStateOf(valueFormatted) }
     var isFocused by remember { mutableStateOf(false) }
     var hasBeenFocused by remember { mutableStateOf(false) }
 
@@ -675,7 +856,10 @@ private fun FieldProperti(
 
     OutlinedTextField(
         value = text,
-        onValueChange = { text = it },
+        onValueChange = {
+            text = it
+            onValueChange?.invoke(it)
+        },
         label = { Text(label) },
         enabled = enabled,
         isError = error != null,
