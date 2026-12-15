@@ -80,7 +80,9 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.bangunku.BangunKuApp
 import com.example.bangunku.data.DataAwal
 import com.example.bangunku.data.DindingEntity
+import com.example.bangunku.data.JendelaEntity
 import com.example.bangunku.data.JenisRuangan
+import com.example.bangunku.data.PintuEntity
 import com.example.bangunku.data.RuanganEntity
 import com.example.bangunku.domain.keDomain
 import com.example.bangunku.ui.components.BangunKuTopBar
@@ -116,6 +118,7 @@ fun EditorDenahScreen(
     val estimasi by viewModel.estimasi.collectAsState()
     val ruanganTerpilihId = viewModel.ruanganTerpilihId
     val dindingTerpilihId = viewModel.dindingTerpilihId
+    val bukaanTerpilih = viewModel.bukaanTerpilih
     val drafGeser = viewModel.drafGeser
 
     var dialogTambahTampil by remember { mutableStateOf(false) }
@@ -124,6 +127,8 @@ fun EditorDenahScreen(
     val dataSudahDimuat = denahLengkap != null
     val ruanganList = denahLengkap?.ruangan ?: emptyList()
     val dindingList = denahLengkap?.dinding ?: emptyList()
+    val pintuList = denahLengkap?.pintu ?: emptyList()
+    val jendelaList = denahLengkap?.jendela ?: emptyList()
     val ruanganTerpilih = ruanganList.firstOrNull { it.id == ruanganTerpilihId }
     val dindingTerpilih = dindingList.firstOrNull { it.id == dindingTerpilihId }
 
@@ -211,8 +216,11 @@ fun EditorDenahScreen(
                     dataSudahDimuat = dataSudahDimuat,
                     ruanganList = ruanganList,
                     dindingList = dindingList,
+                    pintuList = pintuList,
+                    jendelaList = jendelaList,
                     ruanganTerpilihId = ruanganTerpilihId,
                     dindingTerpilihId = dindingTerpilihId,
+                    bukaanTerpilih = bukaanTerpilih,
                     drafGeser = drafGeser,
                     daftarTumpangTindih = daftarTumpangTindih,
                     onPilihRuangan = { id ->
@@ -227,6 +235,13 @@ fun EditorDenahScreen(
                             focusManager.clearFocus(force = true)
                             withFrameNanos { }
                             viewModel.pilihDinding(id)
+                        }
+                    },
+                    onPilihBukaan = { jenis, id ->
+                        scope.launch {
+                            focusManager.clearFocus(force = true)
+                            withFrameNanos { }
+                            viewModel.pilihBukaan(jenis, id)
                         }
                     },
                     onMulaiGeser = { id -> viewModel.mulaiGeser(id) },
@@ -337,12 +352,16 @@ fun KanvasEditorDenah(
     dataSudahDimuat: Boolean,
     ruanganList: List<RuanganEntity>,
     dindingList: List<DindingEntity>,
+    pintuList: List<PintuEntity>,
+    jendelaList: List<JendelaEntity>,
     ruanganTerpilihId: Long?,
     dindingTerpilihId: Long?,
+    bukaanTerpilih: BukaanTerpilih?,
     drafGeser: Pair<Double, Double>?,
     daftarTumpangTindih: Set<Long>,
     onPilihRuangan: (Long?) -> Unit,
     onPilihDinding: (Long?) -> Unit,
+    onPilihBukaan: (JenisBukaan, Long?) -> Unit,
     onMulaiGeser: (Long) -> Unit,
     onGeserKe: (Double, Double) -> Unit,
     onSelesaiGeser: () -> Unit,
@@ -355,16 +374,22 @@ fun KanvasEditorDenah(
 
     val currentRuanganList by rememberUpdatedState(ruanganList)
     val currentDindingList by rememberUpdatedState(dindingList)
+    val currentPintuList by rememberUpdatedState(pintuList)
+    val currentJendelaList by rememberUpdatedState(jendelaList)
     val currentRuanganTerpilihId by rememberUpdatedState(ruanganTerpilihId)
     val currentDindingTerpilihId by rememberUpdatedState(dindingTerpilihId)
+    val currentBukaanTerpilih by rememberUpdatedState(bukaanTerpilih)
     val currentDrafGeser by rememberUpdatedState(drafGeser)
 
     val currentOnPilihRuangan by rememberUpdatedState(onPilihRuangan)
     val currentOnPilihDinding by rememberUpdatedState(onPilihDinding)
+    val currentOnPilihBukaan by rememberUpdatedState(onPilihBukaan)
     val currentOnMulaiGeser by rememberUpdatedState(onMulaiGeser)
     val currentOnGeserKe by rememberUpdatedState(onGeserKe)
     val currentOnSelesaiGeser by rememberUpdatedState(onSelesaiGeser)
     val currentOnBatalGeser by rememberUpdatedState(onBatalGeser)
+
+    val dindingPerId = remember(dindingList) { dindingList.associateBy { it.id } }
 
     val drafDindingList = remember(ruanganList, drafGeser, ruanganTerpilihId) {
         if (drafGeser != null) {
@@ -430,6 +455,19 @@ fun KanvasEditorDenah(
                         if (currentDrafGeser == null) {
                             val toleransiPx = with(density) { 14.dp.toPx() }
                             val toleransiMeter = (toleransiPx / zoom).toDouble()
+                            val bukaanRes = GeometriBukaan.cariBukaanTerdekat(
+                                x = mX.toDouble(),
+                                y = mY.toDouble(),
+                                dinding = currentDindingList,
+                                pintu = currentPintuList,
+                                jendela = currentJendelaList,
+                                toleransiMeter = toleransiMeter,
+                            )
+                            if (bukaanRes != null) {
+                                currentOnPilihBukaan(bukaanRes.jenis, bukaanRes.id)
+                                return@detectTapGestures
+                            }
+
                             val dindingId = GeometriDinding.cariDindingTerdekat(
                                 x = mX.toDouble(),
                                 y = mY.toDouble(),
@@ -661,6 +699,54 @@ fun KanvasEditorDenah(
                         val baseWidth = maxOf(3f, (d.tebal * zoom).toFloat())
                         val strokeWidth = if (isSelected) baseWidth + 3f else baseWidth
                         val color = if (isSelected) Color(0xFF1E5AA8) else Color(0xFF37474F)
+
+                        drawLine(
+                            color = color,
+                            start = Offset(x1Px, y1Px),
+                            end = Offset(x2Px, y2Px),
+                            strokeWidth = strokeWidth,
+                        )
+                    }
+
+                    currentPintuList.forEach { p ->
+                        val d = dindingPerId[p.dindingId] ?: return@forEach
+                        val dx = d.x2 - d.x1
+                        val dy = d.y2 - d.y1
+                        if (dx * dx + dy * dy == 0.0) return@forEach
+                        val (start, end) = GeometriBukaan.segmenBukaan(d, p.posisi, p.lebar)
+                        val x1Px = panX + (start.first * zoom).toFloat()
+                        val y1Px = panY + (start.second * zoom).toFloat()
+                        val x2Px = panX + (end.first * zoom).toFloat()
+                        val y2Px = panY + (end.second * zoom).toFloat()
+                        val baseDindingTebal = d.tebal.toFloat()
+                        val isSelected = currentBukaanTerpilih?.let { it.jenis == JenisBukaan.PINTU && it.id == p.id } == true
+                        val baseStroke = maxOf(4f, baseDindingTebal * zoom) + 2f
+                        val strokeWidth = if (isSelected) baseStroke + 3f else baseStroke
+                        val color = if (isSelected) Color(0xFFFF8F00) else Color(0xFF8D6E63)
+
+                        drawLine(
+                            color = color,
+                            start = Offset(x1Px, y1Px),
+                            end = Offset(x2Px, y2Px),
+                            strokeWidth = strokeWidth,
+                        )
+                    }
+
+                    currentJendelaList.forEach { j ->
+                        val d = dindingPerId[j.dindingId] ?: return@forEach
+                        val dx = d.x2 - d.x1
+                        val dy = d.y2 - d.y1
+                        if (dx * dx + dy * dy == 0.0) return@forEach
+                        val (start, end) = GeometriBukaan.segmenBukaan(d, j.posisi, j.lebar)
+                        val x1Px = panX + (start.first * zoom).toFloat()
+                        val y1Px = panY + (start.second * zoom).toFloat()
+                        val x2Px = panX + (end.first * zoom).toFloat()
+                        val y2Px = panY + (end.second * zoom).toFloat()
+                        val baseDindingTebal = d.tebal.toFloat()
+                        val isSelected = currentBukaanTerpilih?.let { it.jenis == JenisBukaan.JENDELA && it.id == j.id } == true
+                        val baseStroke = maxOf(4f, baseDindingTebal * zoom) + 2f
+                        val strokeWidth = if (isSelected) baseStroke + 3f else baseStroke
+                        val color = if (isSelected) Color(0xFFFF8F00) else Color(0xFF29B6F6)
 
                         drawLine(
                             color = color,
