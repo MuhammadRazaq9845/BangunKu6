@@ -347,11 +347,11 @@ class BangunKuDatabaseTest {
 
         val semuaMaterial = db.materialDao().semuaMaterial().first()
         val pilihanBabIV = mapOf(
-            JenisKomponen.DINDING to semuaMaterial.first { it.nama == "Bata merah 1/2 batu" }.keDomain(),
-            JenisKomponen.PINTU to semuaMaterial.first { it.nama == "Pintu PVC kamar mandi 70x195" }.keDomain(),
-            JenisKomponen.JENDELA to semuaMaterial.first { it.nama == "Jendela kayu + kaca (kusen dan daun)" }.keDomain(),
-            JenisKomponen.LANTAI to semuaMaterial.first { it.nama == "Keramik lantai 40x40" }.keDomain(),
-            JenisKomponen.ATAP to semuaMaterial.first { it.nama == "Genteng metal pasir" }.keDomain(),
+            JenisKomponen.DINDING to semuaMaterial.first { it.nama == "Bata Merah" }.keDomain(),
+            JenisKomponen.PINTU to semuaMaterial.first { it.nama == "Pintu PVC" }.keDomain(),
+            JenisKomponen.JENDELA to semuaMaterial.first { it.nama == "Jendela Kayu + Kaca" }.keDomain(),
+            JenisKomponen.LANTAI to semuaMaterial.first { it.nama == "Keramik 40x40" }.keDomain(),
+            JenisKomponen.ATAP to semuaMaterial.first { it.nama == "Genteng Metal" }.keDomain(),
         )
 
         val templates = db.templateDao().semuaTemplate().first()

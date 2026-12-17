@@ -31,4 +31,26 @@ object ValidasiAdmin {
         }
         return nilai to null
     }
+
+    fun validasiNamaTemplate(input: String): String? {
+        val bersih = input.trim()
+        return when {
+            bersih.isEmpty() -> "Nama template wajib diisi"
+            bersih.length > 50 -> "Nama template maksimal 50 karakter"
+            else -> null
+        }
+    }
+
+    fun validasiUkuranTemplate(input: String, label: String): Pair<Double?, String?> {
+        val bersih = input.trim().replace(",", ".")
+        if (bersih.isEmpty()) {
+            return null to "$label wajib diisi"
+        }
+        val nilai = bersih.toDoubleOrNull()
+            ?: return null to "$label harus berupa angka"
+        if (nilai <= 0.0 || nilai > 30.0) {
+            return null to "$label harus > 0 dan <= 30 m"
+        }
+        return nilai to null
+    }
 }

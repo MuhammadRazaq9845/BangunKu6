@@ -53,6 +53,8 @@ import com.example.bangunku.ui.theme.BangunKuTheme
 import com.example.bangunku.util.formatMeter
 import com.example.bangunku.util.formatRupiah
 import com.example.bangunku.util.label
+import java.util.Locale
+import kotlin.math.cos
 import kotlin.math.roundToLong
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -192,6 +194,10 @@ fun RincianEstimasiScreen(
                     }
 
                     TabelRincianEstimasi(hasil = hasil)
+
+                    uiState.detailPerhitungan?.let { detail ->
+                        KartuDetailPerhitungan(hasil = hasil, detail = detail)
+                    }
 
                     uiState.ringkasanAnggaran?.let { ringkasan ->
                         KartuPerbandinganAnggaran(ringkasan = ringkasan)
@@ -489,11 +495,138 @@ private fun KartuPerbandinganAnggaran(ringkasan: RingkasanAnggaran) {
     }
 }
 
+@Composable
+private fun KartuDetailPerhitungan(
+    hasil: HasilEstimasi,
+    detail: DetailPerhitungan,
+) {
+    val rincianMap = hasil.rincian.associateBy { it.komponen }
+    val localeId = Locale.forLanguageTag("id-ID")
+    val totalBukaan = detail.luasBukaanPintu + detail.luasBukaanJendela
+    val cosStr = String.format(localeId, "%.4f", detail.cosSudutAtap)
+    val persen = (hasil.faktorCadangan * 100.0).roundToLong()
+
+    Card(
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "Detail Perhitungan",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+
+            // 1. Dinding
+            rincianMap[JenisKomponen.DINDING]?.let { item ->
+                BlokDetailPerhitungan(
+                    judul = "Dinding",
+                    baris = listOf(
+                        "Luas kotor = Σ (panjang × tinggi) = ${formatMeter(detail.luasDindingKotor)} m² (${detail.jumlahDinding} dinding)",
+                        "Luas bukaan = ${formatMeter(detail.luasBukaanPintu)} m² (pintu) + ${formatMeter(detail.luasBukaanJendela)} m² (jendela) = ${formatMeter(totalBukaan)} m²",
+                        "Luas bersih = ${formatMeter(detail.luasDindingKotor)} − ${formatMeter(totalBukaan)} = ${formatMeter(detail.luasDindingBersih)} m²",
+                        "Biaya = ${formatMeter(detail.luasDindingBersih)} m² × ${formatRupiah(item.hargaSatuan)} = ${formatRupiah(item.subtotal)}",
+                    ),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+
+            // 2. Pintu
+            rincianMap[JenisKomponen.PINTU]?.let { item ->
+                BlokDetailPerhitungan(
+                    judul = "Pintu",
+                    baris = listOf(
+                        "Biaya = ${detail.jumlahPintu} unit × ${formatRupiah(item.hargaSatuan)} = ${formatRupiah(item.subtotal)}",
+                    ),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+
+            // 3. Jendela
+            rincianMap[JenisKomponen.JENDELA]?.let { item ->
+                BlokDetailPerhitungan(
+                    judul = "Jendela",
+                    baris = listOf(
+                        "Biaya = ${detail.jumlahJendela} unit × ${formatRupiah(item.hargaSatuan)} = ${formatRupiah(item.subtotal)}",
+                    ),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+
+            // 4. Lantai
+            rincianMap[JenisKomponen.LANTAI]?.let { item ->
+                BlokDetailPerhitungan(
+                    judul = "Lantai",
+                    baris = listOf(
+                        "Luas lantai = Σ (panjang × lebar) = ${formatMeter(detail.luasLantai)} m² (${detail.jumlahRuangan} ruangan)",
+                        "Biaya = ${formatMeter(detail.luasLantai)} m² × ${formatRupiah(item.hargaSatuan)} = ${formatRupiah(item.subtotal)}",
+                    ),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+
+            // 5. Atap
+            rincianMap[JenisKomponen.ATAP]?.let { item ->
+                BlokDetailPerhitungan(
+                    judul = "Atap",
+                    baris = listOf(
+                        "Luas atap = ${formatMeter(detail.luasLantai)} ÷ cos(${formatMeter(detail.sudutAtap)}°) = ${formatMeter(detail.luasLantai)} ÷ $cosStr = ${formatMeter(detail.luasAtap)} m²",
+                        "Biaya = ${formatMeter(detail.luasAtap)} m² × ${formatRupiah(item.hargaSatuan)} = ${formatRupiah(item.subtotal)}",
+                    ),
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+            }
+
+            // 6. Subtotal & Total
+            BlokDetailPerhitungan(
+                judul = "Subtotal & Total",
+                baris = listOf(
+                    "Subtotal = Σ biaya 5 komponen = ${formatRupiah(hasil.subtotal)}",
+                    "Cadangan (${persen}%) = ${persen}% × ${formatRupiah(hasil.subtotal)} = ${formatRupiah(biayaCadangan(hasil))}",
+                    "Total estimasi = ${formatRupiah(hasil.subtotal)} + ${formatRupiah(biayaCadangan(hasil))} = ${formatRupiah(hasil.totalBiaya)}",
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun BlokDetailPerhitungan(
+    judul: String,
+    baris: List<String>,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            text = judul,
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.Bold,
+            color = MaterialTheme.colorScheme.onSurface,
+        )
+        baris.forEach { teks ->
+            Text(
+                text = teks,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
 private fun previewUiState(): RincianEstimasiUiState {
     val rincian = listOf(
         RincianKomponen(
             komponen = JenisKomponen.DINDING,
-            namaMaterial = "Bata merah 1/2 batu",
+            namaMaterial = "Bata Merah",
             kuantitas = 110.5,
             satuan = SatuanHarga.M2,
             hargaSatuan = 63_000L,
@@ -501,7 +634,7 @@ private fun previewUiState(): RincianEstimasiUiState {
         ),
         RincianKomponen(
             komponen = JenisKomponen.PINTU,
-            namaMaterial = "Pintu kayu standar",
+            namaMaterial = "Pintu UPVC",
             kuantitas = 4.0,
             satuan = SatuanHarga.UNIT,
             hargaSatuan = 750_000L,
@@ -509,35 +642,36 @@ private fun previewUiState(): RincianEstimasiUiState {
         ),
         RincianKomponen(
             komponen = JenisKomponen.JENDELA,
-            namaMaterial = "Jendela aluminium 60x120",
+            namaMaterial = "Jendela Kayu + Kaca",
             kuantitas = 5.0,
             satuan = SatuanHarga.UNIT,
-            hargaSatuan = 420_000L,
-            subtotal = 2_100_000L,
+            hargaSatuan = 450_000L,
+            subtotal = 2_250_000L,
         ),
         RincianKomponen(
             komponen = JenisKomponen.LANTAI,
-            namaMaterial = "Keramik 40x40 standar",
+            namaMaterial = "Keramik 40x40",
             kuantitas = 36.0,
             satuan = SatuanHarga.M2,
-            hargaSatuan = 55_000L,
-            subtotal = 1_980_000L,
+            hargaSatuan = 60_000L,
+            subtotal = 2_160_000L,
         ),
         RincianKomponen(
             komponen = JenisKomponen.ATAP,
-            namaMaterial = "Genteng metal pasir",
+            namaMaterial = "Genteng Metal",
             kuantitas = 41.57,
             satuan = SatuanHarga.M2,
-            hargaSatuan = 43_787L,
-            subtotal = 1_820_248L,
+            hargaSatuan = 43_740L,
+            subtotal = 1_818_272L,
         ),
     )
     val hasil = HasilEstimasi(
         rincian = rincian,
-        subtotal = 15_861_748L,
+        subtotal = 16_189_772L,
         faktorCadangan = 0.05,
-        totalBiaya = 16_654_835L,
+        totalBiaya = 16_999_261L,
     )
+    val cos30 = cos(Math.toRadians(30.0))
     return RincianEstimasiUiState(
         sedangMemuat = false,
         namaProyek = "Rumah Tipe 36",
@@ -547,6 +681,20 @@ private fun previewUiState(): RincianEstimasiUiState {
             totalBiaya = hasil.totalBiaya,
         ),
         denahKosong = false,
+        detailPerhitungan = DetailPerhitungan(
+            jumlahDinding = 12,
+            luasDindingKotor = 124.06,
+            luasBukaanPintu = 7.56,
+            luasBukaanJendela = 6.0,
+            luasDindingBersih = 110.5,
+            jumlahPintu = 4,
+            jumlahJendela = 5,
+            jumlahRuangan = 5,
+            luasLantai = 36.0,
+            sudutAtap = 30.0,
+            cosSudutAtap = cos30,
+            luasAtap = 36.0 / cos30,
+        ),
     )
 }
 

@@ -82,11 +82,11 @@ fun PilihMaterialScreen(
     } else {
         listOf(
             JenisKomponen.DINDING to listOf(
-                MaterialEntity(1, "Bata merah 1/2 batu", JenisKomponen.DINDING, SatuanHarga.M2, 63_000),
-                MaterialEntity(2, "Batako 10x20x40", JenisKomponen.DINDING, SatuanHarga.M2, 38_500),
+                MaterialEntity(1, "Bata Merah", JenisKomponen.DINDING, SatuanHarga.M2, 63_000),
+                MaterialEntity(2, "Batako", JenisKomponen.DINDING, SatuanHarga.M2, 38_500),
             ),
             JenisKomponen.PINTU to listOf(
-                MaterialEntity(3, "Pintu PVC kamar mandi 70x195", JenisKomponen.PINTU, SatuanHarga.UNIT, 450_000),
+                MaterialEntity(3, "Pintu PVC", JenisKomponen.PINTU, SatuanHarga.UNIT, 450_000),
             ),
         )
     }

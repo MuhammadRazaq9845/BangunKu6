@@ -63,7 +63,7 @@ class AdminMaterialDbTest {
     @Test
     fun perbaruiHarga_mengubahHargaDiDatabase() = runBlocking {
         val daftar = materialRepo.semuaMaterial().first()
-        val mat = daftar.first { it.nama == "Bata merah 1/2 batu" }
+        val mat = daftar.first { it.nama == "Bata Merah" }
 
         val hasil = materialRepo.perbaruiHarga(mat.id, 72_500L)
         assertEquals(HasilAksiAdmin.Berhasil, hasil)
@@ -86,7 +86,7 @@ class AdminMaterialDbTest {
         val proyekId = proyekRepo.buatProyek(penggunaId, "Proyek Uji Hapus")
 
         val daftarAwal = materialRepo.semuaMaterial().first()
-        val batako = daftarAwal.first { it.nama == "Batako 10x20x40" }
+        val batako = daftarAwal.first { it.nama == "Batako" }
         proyekRepo.simpanPilihan(PilihanMaterialEntity(proyekId, JenisKomponen.DINDING, batako.id))
 
         val hasilHapusDipakai = materialRepo.hapusMaterial(batako.id)

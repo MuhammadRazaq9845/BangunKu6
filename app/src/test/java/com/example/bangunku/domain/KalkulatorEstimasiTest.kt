@@ -97,7 +97,7 @@ class KalkulatorEstimasiTest {
             h.rincian.map { it.komponen },
         )
         val dinding = h.rincian.first()
-        assertEquals("Bata merah 1/2 batu", dinding.namaMaterial)
+        assertEquals("Bata Merah", dinding.namaMaterial)
         assertEquals(SatuanHarga.M2, dinding.satuan)
         assertEquals(63_000L, dinding.hargaSatuan)
     }

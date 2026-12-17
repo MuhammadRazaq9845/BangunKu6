@@ -68,7 +68,7 @@ class PilihMaterialDbTest {
             0.05,
         )
 
-        val batako = semuaMaterial.first { it.nama == "Batako 10x20x40" }
+        val batako = semuaMaterial.first { it.nama == "Batako" }
         proyekRepo.simpanPilihan(PilihanMaterialEntity(proyekId, JenisKomponen.DINDING, batako.id))
 
         val pdp1 = proyekRepo.proyekDenganPilihan(proyekId).first()!!
@@ -82,7 +82,7 @@ class PilihMaterialDbTest {
         )
         assertEquals(1_029_000L, estimasiAwal.subtotal - estimasiBatako.subtotal)
 
-        val hebel = semuaMaterial.first { it.nama == "Bata ringan (hebel) 10 cm" }
+        val hebel = semuaMaterial.first { it.nama == "Bata Ringan (Hebel)" }
         proyekRepo.simpanPilihan(PilihanMaterialEntity(proyekId, JenisKomponen.DINDING, hebel.id))
 
         val pdp2 = proyekRepo.proyekDenganPilihan(proyekId).first()!!

@@ -122,10 +122,10 @@ class EditDindingDbTest {
         val hasil = PilihanDefault.bangun(semuaMaterial, emptyList())
         assertNotNull(hasil)
 
-        assertEquals("Bata merah 1/2 batu", hasil!![JenisKomponen.DINDING]?.nama)
-        assertEquals("Pintu PVC kamar mandi 70x195", hasil[JenisKomponen.PINTU]?.nama)
-        assertEquals("Jendela kayu + kaca (kusen dan daun)", hasil[JenisKomponen.JENDELA]?.nama)
-        assertEquals("Keramik lantai 40x40", hasil[JenisKomponen.LANTAI]?.nama)
-        assertEquals("Genteng metal pasir", hasil[JenisKomponen.ATAP]?.nama)
+        assertEquals("Bata Merah", hasil!![JenisKomponen.DINDING]?.nama)
+        assertEquals("Pintu PVC", hasil[JenisKomponen.PINTU]?.nama)
+        assertEquals("Jendela Kayu + Kaca", hasil[JenisKomponen.JENDELA]?.nama)
+        assertEquals("Keramik 40x40", hasil[JenisKomponen.LANTAI]?.nama)
+        assertEquals("Genteng Metal", hasil[JenisKomponen.ATAP]?.nama)
     }
 }

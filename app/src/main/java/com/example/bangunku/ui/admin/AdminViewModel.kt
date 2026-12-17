@@ -61,6 +61,50 @@ class AdminViewModel(
         }
     }
 
+    fun tambahTemplateSederhana(
+        nama: String,
+        panjang: Double,
+        lebar: Double,
+        onSelesai: (HasilAksiAdmin) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val hasil = templateRepository.tambahTemplateSederhana(nama, panjang, lebar)
+            onSelesai(hasil)
+        }
+    }
+
+    fun tambahTemplateDariSalinan(
+        nama: String,
+        idTemplateAsal: Long,
+        onSelesai: (HasilAksiAdmin) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val hasil = templateRepository.tambahTemplateDariSalinan(nama, idTemplateAsal)
+            onSelesai(hasil)
+        }
+    }
+
+    fun ubahNamaTemplate(
+        id: Long,
+        namaBaru: String,
+        onSelesai: (HasilAksiAdmin) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val hasil = templateRepository.ubahNamaTemplate(id, namaBaru)
+            onSelesai(hasil)
+        }
+    }
+
+    fun hapusTemplate(
+        id: Long,
+        onSelesai: (HasilAksiAdmin) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val hasil = templateRepository.hapusTemplate(id)
+            onSelesai(hasil)
+        }
+    }
+
     companion object {
         fun pabrik(
             materialRepository: MaterialRepository,

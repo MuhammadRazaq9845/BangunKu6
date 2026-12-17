@@ -23,4 +23,16 @@ interface TemplateDao {
 
     @Insert
     suspend fun sisipkan(template: TemplateEntity): Long
+
+    @Query("SELECT COUNT(*) FROM template WHERE LOWER(nama) = LOWER(:nama)")
+    suspend fun hitungNamaSama(nama: String): Int
+
+    @Query("SELECT COUNT(*) FROM template WHERE LOWER(nama) = LOWER(:nama) AND id != :kecualiId")
+    suspend fun hitungNamaSamaLain(nama: String, kecualiId: Long): Int
+
+    @Query("UPDATE template SET nama = :nama WHERE id = :id")
+    suspend fun ubahNama(id: Long, nama: String)
+
+    @Query("DELETE FROM template WHERE id = :id")
+    suspend fun hapus(id: Long)
 }

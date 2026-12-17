@@ -6,11 +6,11 @@ import com.example.bangunku.data.SatuanHarga
 internal object DataUji {
 
     val pilihanContoh: Map<JenisKomponen, PilihanMaterial> = mapOf(
-        JenisKomponen.DINDING to PilihanMaterial("Bata merah 1/2 batu", SatuanHarga.M2, 63_000),
-        JenisKomponen.PINTU to PilihanMaterial("Pintu PVC kamar mandi 70x195", SatuanHarga.UNIT, 450_000),
-        JenisKomponen.JENDELA to PilihanMaterial("Jendela kayu + kaca (kusen dan daun)", SatuanHarga.UNIT, 450_000),
-        JenisKomponen.LANTAI to PilihanMaterial("Keramik lantai 40x40", SatuanHarga.M2, 60_000),
-        JenisKomponen.ATAP to PilihanMaterial("Genteng metal pasir", SatuanHarga.M2, 43_740),
+        JenisKomponen.DINDING to PilihanMaterial("Bata Merah", SatuanHarga.M2, 63_000),
+        JenisKomponen.PINTU to PilihanMaterial("Pintu PVC", SatuanHarga.UNIT, 450_000),
+        JenisKomponen.JENDELA to PilihanMaterial("Jendela Kayu + Kaca", SatuanHarga.UNIT, 450_000),
+        JenisKomponen.LANTAI to PilihanMaterial("Keramik 40x40", SatuanHarga.M2, 60_000),
+        JenisKomponen.ATAP to PilihanMaterial("Genteng Metal", SatuanHarga.M2, 43_740),
     )
 
     fun denahSatuRuangan(denganBukaan: Boolean = true) = Denah(

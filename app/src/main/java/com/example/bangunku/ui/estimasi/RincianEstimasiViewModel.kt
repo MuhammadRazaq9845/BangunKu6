@@ -8,6 +8,7 @@ import com.example.bangunku.data.DenahRepository
 import com.example.bangunku.data.MaterialRepository
 import com.example.bangunku.data.PilihanDefault
 import com.example.bangunku.data.ProyekRepository
+import com.example.bangunku.domain.Denah
 import com.example.bangunku.domain.HasilEstimasi
 import com.example.bangunku.domain.KalkulatorEstimasi
 import com.example.bangunku.domain.keDomain
@@ -39,12 +40,61 @@ fun hitungRingkasanAnggaran(anggaran: Long, totalBiaya: Long): RingkasanAnggaran
 
 fun biayaCadangan(hasil: HasilEstimasi): Long = hasil.totalBiaya - hasil.subtotal
 
+data class DetailPerhitungan(
+    val jumlahDinding: Int,
+    val luasDindingKotor: Double,
+    val luasBukaanPintu: Double,
+    val luasBukaanJendela: Double,
+    val luasDindingBersih: Double,
+    val jumlahPintu: Int,
+    val jumlahJendela: Int,
+    val jumlahRuangan: Int,
+    val luasLantai: Double,
+    val sudutAtap: Double,
+    val cosSudutAtap: Double,
+    val luasAtap: Double,
+)
+
+fun hitungDetailPerhitungan(denah: Denah): DetailPerhitungan {
+    val pintuPerDinding = denah.pintu.groupBy { it.dindingId }
+    val jendelaPerDinding = denah.jendela.groupBy { it.dindingId }
+    val luasDindingKotor = denah.dinding.sumOf { it.panjang * it.tinggi }
+    val luasBukaanPintu = denah.pintu.sumOf { it.luas }
+    val luasBukaanJendela = denah.jendela.sumOf { it.luas }
+    val luasDindingBersih = denah.dinding.sumOf { d ->
+        val bruto = d.panjang * d.tinggi
+        val bukaan = pintuPerDinding[d.id].orEmpty().sumOf { it.luas } +
+            jendelaPerDinding[d.id].orEmpty().sumOf { it.luas }
+        (bruto - bukaan).coerceAtLeast(0.0)
+    }
+    val luasLantai = denah.ruangan.sumOf { it.luas }
+    val sudut = denah.sudutAtap
+    val cosSudut = kotlin.math.cos(Math.toRadians(sudut))
+    val luasAtap = if (cosSudut != 0.0) luasLantai / cosSudut else luasLantai
+
+    return DetailPerhitungan(
+        jumlahDinding = denah.dinding.size,
+        luasDindingKotor = luasDindingKotor,
+        luasBukaanPintu = luasBukaanPintu,
+        luasBukaanJendela = luasBukaanJendela,
+        luasDindingBersih = luasDindingBersih,
+        jumlahPintu = denah.pintu.size,
+        jumlahJendela = denah.jendela.size,
+        jumlahRuangan = denah.ruangan.size,
+        luasLantai = luasLantai,
+        sudutAtap = sudut,
+        cosSudutAtap = cosSudut,
+        luasAtap = luasAtap,
+    )
+}
+
 data class RincianEstimasiUiState(
     val sedangMemuat: Boolean = true,
     val namaProyek: String = "",
     val hasil: HasilEstimasi? = null,
     val ringkasanAnggaran: RingkasanAnggaran? = null,
     val denahKosong: Boolean = false,
+    val detailPerhitungan: DetailPerhitungan? = null,
 )
 
 class RincianEstimasiViewModel(
@@ -69,15 +119,21 @@ class RincianEstimasiViewModel(
             if (pdp == null || denah == null) {
                 return@combine RincianEstimasiUiState(sedangMemuat = true)
             }
+            val denahDomain = denah.keDomain()
             val pilihanMap = PilihanDefault.bangun(material, pdp.pilihan)
             val hasil = if (pilihanMap != null) {
                 runCatching {
                     KalkulatorEstimasi.hitung(
-                        denah.keDomain(),
+                        denahDomain,
                         pilihanMap,
                         pdp.proyek.faktorCadangan,
                     )
                 }.getOrNull()
+            } else {
+                null
+            }
+            val detailPerhitungan = if (hasil != null) {
+                hitungDetailPerhitungan(denahDomain)
             } else {
                 null
             }
@@ -93,6 +149,7 @@ class RincianEstimasiViewModel(
                 hasil = hasil,
                 ringkasanAnggaran = ringkasanAnggaran,
                 denahKosong = denah.ruangan.isEmpty(),
+                detailPerhitungan = detailPerhitungan,
             )
         }
             .flowOn(Dispatchers.Default)

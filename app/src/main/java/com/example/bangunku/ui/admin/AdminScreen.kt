@@ -119,6 +119,10 @@ fun AdminScreen(
     var materialUntukUbahHarga by remember { mutableStateOf<MaterialEntity?>(null) }
     var materialUntukDihapus by remember { mutableStateOf<MaterialEntity?>(null) }
 
+    var dialogTambahTemplateTampil by remember { mutableStateOf(false) }
+    var templateUntukUbahNama by remember { mutableStateOf<TemplateEntity?>(null) }
+    var templateUntukDihapus by remember { mutableStateOf<TemplateEntity?>(null) }
+
     fun tampilkanSnackbar(pesan: String) {
         scope.launch {
             snackbarHostState.showSnackbar(pesan)
@@ -141,7 +145,15 @@ fun AdminScreen(
         },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
-            if (selectedTab == 1) {
+            if (selectedTab == 0) {
+                ExtendedFloatingActionButton(
+                    onClick = { dialogTambahTemplateTampil = true },
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("Tambah Template") },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                )
+            } else {
                 ExtendedFloatingActionButton(
                     onClick = { dialogTambahTampil = true },
                     icon = { Icon(Icons.Default.Add, contentDescription = null) },
@@ -175,7 +187,7 @@ fun AdminScreen(
             if (selectedTab == 0) {
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     item {
@@ -218,7 +230,7 @@ fun AdminScreen(
                                 }
                                 Row {
                                     IconButton(
-                                        onClick = { tampilkanSnackbar("Pengelolaan template segera hadir") },
+                                        onClick = { templateUntukUbahNama = item.template },
                                     ) {
                                         Icon(
                                             Icons.Default.Edit,
@@ -227,7 +239,7 @@ fun AdminScreen(
                                         )
                                     }
                                     IconButton(
-                                        onClick = { tampilkanSnackbar("Pengelolaan template segera hadir") },
+                                        onClick = { templateUntukDihapus = item.template },
                                     ) {
                                         Icon(
                                             Icons.Default.Delete,
@@ -389,6 +401,104 @@ fun AdminScreen(
             },
         )
     }
+
+    if (dialogTambahTemplateTampil) {
+        DialogTambahTemplate(
+            daftarTemplate = daftarTemplate,
+            onDismiss = { dialogTambahTemplateTampil = false },
+            onSimpanSederhana = { namaTemplate, panjang, lebar, onGagal ->
+                if (viewModel == null) {
+                    dialogTambahTemplateTampil = false
+                    tampilkanSnackbar("Template ditambahkan")
+                } else {
+                    viewModel.tambahTemplateSederhana(namaTemplate, panjang, lebar) { hasil ->
+                        when (hasil) {
+                            is HasilAksiAdmin.Berhasil -> {
+                                dialogTambahTemplateTampil = false
+                                tampilkanSnackbar("Template ditambahkan")
+                            }
+                            is HasilAksiAdmin.Gagal -> onGagal(hasil.pesan)
+                        }
+                    }
+                }
+            },
+            onSimpanSalinan = { namaTemplate, idAsal, onGagal ->
+                if (viewModel == null) {
+                    dialogTambahTemplateTampil = false
+                    tampilkanSnackbar("Template ditambahkan")
+                } else {
+                    viewModel.tambahTemplateDariSalinan(namaTemplate, idAsal) { hasil ->
+                        when (hasil) {
+                            is HasilAksiAdmin.Berhasil -> {
+                                dialogTambahTemplateTampil = false
+                                tampilkanSnackbar("Template ditambahkan")
+                            }
+                            is HasilAksiAdmin.Gagal -> onGagal(hasil.pesan)
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    templateUntukUbahNama?.let { template ->
+        DialogUbahNamaTemplate(
+            template = template,
+            onDismiss = { templateUntukUbahNama = null },
+            onSimpan = { namaBaru, onGagal ->
+                if (viewModel == null) {
+                    templateUntukUbahNama = null
+                    tampilkanSnackbar("Template diperbarui")
+                } else {
+                    viewModel.ubahNamaTemplate(template.id, namaBaru) { hasil ->
+                        when (hasil) {
+                            is HasilAksiAdmin.Berhasil -> {
+                                templateUntukUbahNama = null
+                                tampilkanSnackbar("Template diperbarui")
+                            }
+                            is HasilAksiAdmin.Gagal -> onGagal(hasil.pesan)
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    templateUntukDihapus?.let { template ->
+        AlertDialog(
+            onDismissRequest = { templateUntukDihapus = null },
+            title = { Text("Hapus Template") },
+            text = { Text("Hapus template \"${template.nama}\"?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        templateUntukDihapus = null
+                        if (viewModel == null) {
+                            tampilkanSnackbar("Template dihapus")
+                        } else {
+                            viewModel.hapusTemplate(template.id) { hasil ->
+                                when (hasil) {
+                                    is HasilAksiAdmin.Berhasil -> tampilkanSnackbar("Template dihapus")
+                                    is HasilAksiAdmin.Gagal -> tampilkanSnackbar(hasil.pesan)
+                                }
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                ) {
+                    Text("Hapus")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { templateUntukDihapus = null }) {
+                    Text("Batal")
+                }
+            },
+        )
+    }
 }
 
 @Composable
@@ -540,6 +650,235 @@ private fun DialogTambahMaterial(
                     errorUmum = null
                     if (errNama == null && errHarga == null && harga != null) {
                         onSimpan(inputNama.trim(), komponenDipilih, harga) { pesanGagal ->
+                            errorUmum = pesanGagal
+                        }
+                    }
+                },
+            ) {
+                Text("Simpan")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Batal")
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DialogTambahTemplate(
+    daftarTemplate: List<TemplateDenganDenah>,
+    onDismiss: () -> Unit,
+    onSimpanSederhana: (nama: String, panjang: Double, lebar: Double, onGagal: (String) -> Unit) -> Unit,
+    onSimpanSalinan: (nama: String, idTemplateAsal: Long, onGagal: (String) -> Unit) -> Unit,
+) {
+    var inputNama by remember { mutableStateOf("") }
+    var salinDariTemplate by remember { mutableStateOf(false) }
+    var inputPanjang by remember { mutableStateOf("6") }
+    var inputLebar by remember { mutableStateOf("6") }
+    var idAsalDipilih by remember(daftarTemplate) {
+        mutableStateOf(daftarTemplate.firstOrNull()?.template?.id)
+    }
+    var errorNama by remember { mutableStateOf<String?>(null) }
+    var errorPanjang by remember { mutableStateOf<String?>(null) }
+    var errorLebar by remember { mutableStateOf<String?>(null) }
+    var errorUmum by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Tambah Template") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = inputNama,
+                    onValueChange = {
+                        inputNama = it
+                        errorNama = null
+                        errorUmum = null
+                    },
+                    label = { Text("Nama template") },
+                    singleLine = true,
+                    isError = errorNama != null,
+                    supportingText = errorNama?.let { error -> { Text(error) } },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    FilterChip(
+                        selected = !salinDariTemplate,
+                        onClick = {
+                            salinDariTemplate = false
+                            errorUmum = null
+                        },
+                        label = { Text("Ruangan baru") },
+                    )
+                    if (daftarTemplate.isNotEmpty()) {
+                        FilterChip(
+                            selected = salinDariTemplate,
+                            onClick = {
+                                salinDariTemplate = true
+                                errorUmum = null
+                            },
+                            label = { Text("Salin template") },
+                        )
+                    }
+                }
+
+                if (!salinDariTemplate) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        OutlinedTextField(
+                            value = inputPanjang,
+                            onValueChange = {
+                                inputPanjang = it
+                                errorPanjang = null
+                                errorUmum = null
+                            },
+                            label = { Text("Panjang (m)") },
+                            singleLine = true,
+                            isError = errorPanjang != null,
+                            supportingText = errorPanjang?.let { error -> { Text(error) } },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f),
+                        )
+                        OutlinedTextField(
+                            value = inputLebar,
+                            onValueChange = {
+                                inputLebar = it
+                                errorLebar = null
+                                errorUmum = null
+                            },
+                            label = { Text("Lebar (m)") },
+                            singleLine = true,
+                            isError = errorLebar != null,
+                            supportingText = errorLebar?.let { error -> { Text(error) } },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
+                } else {
+                    Text(
+                        text = "Template asal",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        daftarTemplate.forEach { item ->
+                            FilterChip(
+                                selected = idAsalDipilih == item.template.id,
+                                onClick = {
+                                    idAsalDipilih = item.template.id
+                                    errorUmum = null
+                                },
+                                label = { Text(item.template.nama) },
+                            )
+                        }
+                    }
+                }
+
+                errorUmum?.let { pesan ->
+                    Text(
+                        text = pesan,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val errNama = ValidasiAdmin.validasiNamaTemplate(inputNama)
+                    errorNama = errNama
+                    errorUmum = null
+                    if (!salinDariTemplate) {
+                        val (panjang, errPanjang) = ValidasiAdmin.validasiUkuranTemplate(inputPanjang, "Panjang")
+                        val (lebar, errLebar) = ValidasiAdmin.validasiUkuranTemplate(inputLebar, "Lebar")
+                        errorPanjang = errPanjang
+                        errorLebar = errLebar
+                        if (errNama == null && errPanjang == null && errLebar == null && panjang != null && lebar != null) {
+                            onSimpanSederhana(inputNama.trim(), panjang, lebar) { pesanGagal ->
+                                errorUmum = pesanGagal
+                            }
+                        }
+                    } else {
+                        val idAsal = idAsalDipilih
+                        if (idAsal == null) {
+                            errorUmum = "Pilih template asal terlebih dahulu"
+                        } else if (errNama == null) {
+                            onSimpanSalinan(inputNama.trim(), idAsal) { pesanGagal ->
+                                errorUmum = pesanGagal
+                            }
+                        }
+                    }
+                },
+            ) {
+                Text("Simpan")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Batal")
+            }
+        },
+    )
+}
+
+@Composable
+private fun DialogUbahNamaTemplate(
+    template: TemplateEntity,
+    onDismiss: () -> Unit,
+    onSimpan: (namaBaru: String, onGagal: (String) -> Unit) -> Unit,
+) {
+    var inputNama by remember(template.id) { mutableStateOf(template.nama) }
+    var errorNama by remember(template.id) { mutableStateOf<String?>(null) }
+    var errorUmum by remember(template.id) { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ubah Nama Template") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = inputNama,
+                    onValueChange = {
+                        inputNama = it
+                        errorNama = null
+                        errorUmum = null
+                    },
+                    label = { Text("Nama template") },
+                    singleLine = true,
+                    isError = errorNama != null,
+                    supportingText = errorNama?.let { error -> { Text(error) } },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                errorUmum?.let { pesan ->
+                    Text(
+                        text = pesan,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val errNama = ValidasiAdmin.validasiNamaTemplate(inputNama)
+                    errorNama = errNama
+                    errorUmum = null
+                    if (errNama == null) {
+                        onSimpan(inputNama.trim()) { pesanGagal ->
                             errorUmum = pesanGagal
                         }
                     }

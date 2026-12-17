@@ -53,4 +53,34 @@ class ValidasiAdminTest {
         assertNull(huruf.first)
         assertNotNull(huruf.second)
     }
+
+    @Test
+    fun validasiNamaTemplate_kosongDanTerlaluPanjangDitolak() {
+        assertNotNull(ValidasiAdmin.validasiNamaTemplate(""))
+        assertNotNull(ValidasiAdmin.validasiNamaTemplate("   "))
+        assertNotNull(ValidasiAdmin.validasiNamaTemplate("a".repeat(51)))
+        assertNull(ValidasiAdmin.validasiNamaTemplate("Tipe 48"))
+    }
+
+    @Test
+    fun validasiUkuranTemplate_validKomaDanTitik() {
+        val titik = ValidasiAdmin.validasiUkuranTemplate("6.5", "Panjang")
+        assertNotNull(titik.first)
+        assertEquals(6.5, titik.first!!, 1e-6)
+        assertNull(titik.second)
+
+        val koma = ValidasiAdmin.validasiUkuranTemplate("4,25", "Lebar")
+        assertNotNull(koma.first)
+        assertEquals(4.25, koma.first!!, 1e-6)
+        assertNull(koma.second)
+    }
+
+    @Test
+    fun validasiUkuranTemplate_batasDanInputSalahDitolak() {
+        listOf("0", "-2", "31", "", "abc").forEach { input ->
+            val hasil = ValidasiAdmin.validasiUkuranTemplate(input, "Panjang")
+            assertNull(hasil.first)
+            assertNotNull(hasil.second)
+        }
+    }
 }
