@@ -23,4 +23,25 @@ interface MaterialDao {
 
     @Query("UPDATE material SET hargaSatuan = :harga WHERE id = :id")
     suspend fun ubahHarga(id: Long, harga: Long)
+
+    @Insert
+    suspend fun sisipkan(material: MaterialEntity): Long
+
+    @Query("UPDATE material SET hargaSatuan = :harga, tanggalHarga = :tanggalHarga WHERE id = :id")
+    suspend fun ubahHargaDenganTanggal(id: Long, harga: Long, tanggalHarga: Long)
+
+    @Query("DELETE FROM material WHERE id = :id")
+    suspend fun hapus(id: Long)
+
+    @Query("SELECT COUNT(*) FROM material WHERE komponen = :komponen")
+    suspend fun hitungPerKomponen(komponen: JenisKomponen): Int
+
+    @Query("SELECT COUNT(*) FROM material WHERE komponen = :komponen AND LOWER(nama) = LOWER(:nama)")
+    suspend fun hitungNamaSama(komponen: JenisKomponen, nama: String): Int
+
+    @Query("SELECT COUNT(*) FROM pilihan_material WHERE materialId = :materialId")
+    suspend fun hitungPemakaianDiProyek(materialId: Long): Int
+
+    @Query("SELECT * FROM material WHERE id = :id")
+    suspend fun materialSync(id: Long): MaterialEntity?
 }

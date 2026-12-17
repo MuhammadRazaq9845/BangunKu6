@@ -2,6 +2,9 @@ package com.example.bangunku.ui.admin
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,37 +14,59 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExitToApp
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import com.example.bangunku.data.DataAwal
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.bangunku.BangunKuApp
+import com.example.bangunku.data.HasilAksiAdmin
 import com.example.bangunku.data.JenisKomponen
 import com.example.bangunku.data.MaterialEntity
 import com.example.bangunku.data.SatuanHarga
+import com.example.bangunku.data.TemplateDenganDenah
+import com.example.bangunku.data.TemplateEntity
 import com.example.bangunku.ui.components.BangunKuTopBar
 import com.example.bangunku.ui.theme.BangunKuTheme
+import com.example.bangunku.util.formatMeter
 import com.example.bangunku.util.hargaBerformat
 import com.example.bangunku.util.label
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,15 +76,54 @@ fun AdminScreen(
     onLogoutClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val context = LocalContext.current
+    val app = context.applicationContext as? BangunKuApp
+    val viewModel: AdminViewModel? = if (app != null) {
+        viewModel(
+            factory = AdminViewModel.pabrik(
+                app.materialRepository,
+                app.templateRepository,
+            ),
+        )
+    } else {
+        null
+    }
+
+    val daftarTemplate: List<TemplateDenganDenah> = if (viewModel != null) {
+        val state by viewModel.daftarTemplate.collectAsState()
+        state
+    } else {
+        contohTemplatePreview()
+    }
+
+    val daftarMaterialMentah: List<MaterialEntity> = if (viewModel != null) {
+        val state by viewModel.daftarMaterial.collectAsState()
+        state
+    } else {
+        contohMaterialPreview()
+    }
+
+    val daftarMaterial = remember(daftarMaterialMentah) {
+        daftarMaterialMentah.sortedWith(
+            compareBy<MaterialEntity> { it.komponen.ordinal }
+                .thenBy { it.nama.lowercase() },
+        )
+    }
+
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf("Template", "Material")
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
-    val sampleMaterials = listOf(
-        MaterialEntity(1, "Bata merah 1/2 batu", JenisKomponen.DINDING, SatuanHarga.M2, 63_000),
-        MaterialEntity(2, "Pintu PVC kamar mandi 70x195", JenisKomponen.PINTU, SatuanHarga.UNIT, 450_000),
-        MaterialEntity(3, "Keramik lantai 40x40", JenisKomponen.LANTAI, SatuanHarga.M2, 60_000),
-    )
-    val sampleTemplates = DataAwal.TEMPLATE_AWAL
+    var dialogTambahTampil by remember { mutableStateOf(false) }
+    var materialUntukUbahHarga by remember { mutableStateOf<MaterialEntity?>(null) }
+    var materialUntukDihapus by remember { mutableStateOf<MaterialEntity?>(null) }
+
+    fun tampilkanSnackbar(pesan: String) {
+        scope.launch {
+            snackbarHostState.showSnackbar(pesan)
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -74,6 +138,18 @@ fun AdminScreen(
                     }
                 },
             )
+        },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+        floatingActionButton = {
+            if (selectedTab == 1) {
+                ExtendedFloatingActionButton(
+                    onClick = { dialogTambahTampil = true },
+                    icon = { Icon(Icons.Default.Add, contentDescription = null) },
+                    text = { Text("Tambah Material") },
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    contentColor = MaterialTheme.colorScheme.onPrimary,
+                )
+            }
         },
         modifier = modifier,
     ) { innerPadding ->
@@ -98,9 +174,8 @@ fun AdminScreen(
 
             if (selectedTab == 0) {
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(16.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     item {
@@ -111,7 +186,7 @@ fun AdminScreen(
                         )
                         Spacer(Modifier.height(8.dp))
                     }
-                    items(sampleTemplates, key = { it.nama }) { template ->
+                    items(daftarTemplate, key = { it.template.id }) { item ->
                         Card(
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -127,23 +202,38 @@ fun AdminScreen(
                             ) {
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = template.nama,
+                                        text = item.template.nama,
                                         style = MaterialTheme.typography.titleMedium,
                                         color = MaterialTheme.colorScheme.onSurface,
                                     )
                                     Spacer(Modifier.height(2.dp))
                                     Text(
-                                        text = "Luas: ${template.luasM2} m² • ${template.ruangan.size} Ruangan",
+                                        text = "Luas: ${formatMeter(item.template.luasM2)} m² • " +
+                                            "${item.ruangan.size} Ruangan • " +
+                                            "${item.pintu.size} Pintu • " +
+                                            "${item.jendela.size} Jendela",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
                                 Row {
-                                    IconButton(onClick = {}) {
-                                        Icon(Icons.Default.Edit, contentDescription = "Ubah", tint = MaterialTheme.colorScheme.primary)
+                                    IconButton(
+                                        onClick = { tampilkanSnackbar("Pengelolaan template segera hadir") },
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Edit,
+                                            contentDescription = "Ubah",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
                                     }
-                                    IconButton(onClick = {}) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error)
+                                    IconButton(
+                                        onClick = { tampilkanSnackbar("Pengelolaan template segera hadir") },
+                                    ) {
+                                        Icon(
+                                            Icons.Default.Delete,
+                                            contentDescription = "Hapus",
+                                            tint = MaterialTheme.colorScheme.error,
+                                        )
                                     }
                                 }
                             }
@@ -152,9 +242,8 @@ fun AdminScreen(
                 }
             } else {
                 LazyColumn(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(16.dp),
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     item {
@@ -165,7 +254,7 @@ fun AdminScreen(
                         )
                         Spacer(Modifier.height(8.dp))
                     }
-                    items(sampleMaterials, key = { it.id }) { material ->
+                    items(daftarMaterial, key = { it.id }) { material ->
                         Card(
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -193,11 +282,19 @@ fun AdminScreen(
                                     )
                                 }
                                 Row {
-                                    IconButton(onClick = {}) {
-                                        Icon(Icons.Default.Edit, contentDescription = "Ubah", tint = MaterialTheme.colorScheme.primary)
+                                    IconButton(onClick = { materialUntukUbahHarga = material }) {
+                                        Icon(
+                                            Icons.Default.Edit,
+                                            contentDescription = "Ubah",
+                                            tint = MaterialTheme.colorScheme.primary,
+                                        )
                                     }
-                                    IconButton(onClick = {}) {
-                                        Icon(Icons.Default.Delete, contentDescription = "Hapus", tint = MaterialTheme.colorScheme.error)
+                                    IconButton(onClick = { materialUntukDihapus = material }) {
+                                        Icon(
+                                            Icons.Default.Delete,
+                                            contentDescription = "Hapus",
+                                            tint = MaterialTheme.colorScheme.error,
+                                        )
                                     }
                                 }
                             }
@@ -207,7 +304,280 @@ fun AdminScreen(
             }
         }
     }
+
+    if (dialogTambahTampil) {
+        DialogTambahMaterial(
+            onDismiss = { dialogTambahTampil = false },
+            onSimpan = { namaMaterial, komponen, hargaSatuan, onGagal ->
+                if (viewModel == null) {
+                    dialogTambahTampil = false
+                    tampilkanSnackbar("Material ditambahkan")
+                } else {
+                    viewModel.tambahMaterial(namaMaterial, komponen, hargaSatuan) { hasil ->
+                        when (hasil) {
+                            is HasilAksiAdmin.Berhasil -> {
+                                dialogTambahTampil = false
+                                tampilkanSnackbar("Material ditambahkan")
+                            }
+                            is HasilAksiAdmin.Gagal -> {
+                                onGagal(hasil.pesan)
+                            }
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    materialUntukUbahHarga?.let { material ->
+        DialogUbahHarga(
+            material = material,
+            onDismiss = { materialUntukUbahHarga = null },
+            onSimpan = { hargaBaru ->
+                if (viewModel == null) {
+                    materialUntukUbahHarga = null
+                    tampilkanSnackbar("Harga material diperbarui")
+                } else {
+                    viewModel.perbaruiHarga(material.id, hargaBaru) { hasil ->
+                        when (hasil) {
+                            is HasilAksiAdmin.Berhasil -> {
+                                materialUntukUbahHarga = null
+                                tampilkanSnackbar("Harga material diperbarui")
+                            }
+                            is HasilAksiAdmin.Gagal -> {
+                                tampilkanSnackbar(hasil.pesan)
+                            }
+                        }
+                    }
+                }
+            },
+        )
+    }
+
+    materialUntukDihapus?.let { material ->
+        AlertDialog(
+            onDismissRequest = { materialUntukDihapus = null },
+            title = { Text("Hapus Material") },
+            text = { Text("Hapus \"${material.nama}\"?") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        materialUntukDihapus = null
+                        if (viewModel == null) {
+                            tampilkanSnackbar("Material dihapus")
+                        } else {
+                            viewModel.hapusMaterial(material.id) { hasil ->
+                                when (hasil) {
+                                    is HasilAksiAdmin.Berhasil -> tampilkanSnackbar("Material dihapus")
+                                    is HasilAksiAdmin.Gagal -> tampilkanSnackbar(hasil.pesan)
+                                }
+                            }
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                ) {
+                    Text("Hapus")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { materialUntukDihapus = null }) {
+                    Text("Batal")
+                }
+            },
+        )
+    }
 }
+
+@Composable
+private fun DialogUbahHarga(
+    material: MaterialEntity,
+    onDismiss: () -> Unit,
+    onSimpan: (Long) -> Unit,
+) {
+    var inputHarga by remember(material.id) { mutableStateOf(material.hargaSatuan.toString()) }
+    var pesanError by remember(material.id) { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Ubah Harga") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = material.nama,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                OutlinedTextField(
+                    value = inputHarga,
+                    onValueChange = {
+                        inputHarga = it
+                        pesanError = null
+                    },
+                    label = { Text("Harga satuan (Rp / ${material.satuan.label()})") },
+                    singleLine = true,
+                    isError = pesanError != null,
+                    supportingText = pesanError?.let { error -> { Text(error) } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val (harga, error) = ValidasiAdmin.validasiHarga(inputHarga)
+                    if (error != null || harga == null) {
+                        pesanError = error
+                    } else {
+                        onSimpan(harga)
+                    }
+                },
+            ) {
+                Text("Simpan")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Batal")
+            }
+        },
+    )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DialogTambahMaterial(
+    onDismiss: () -> Unit,
+    onSimpan: (nama: String, komponen: JenisKomponen, hargaSatuan: Long, onGagal: (String) -> Unit) -> Unit,
+) {
+    var inputNama by remember { mutableStateOf("") }
+    var komponenDipilih by remember { mutableStateOf(JenisKomponen.DINDING) }
+    var inputHarga by remember { mutableStateOf("") }
+    var errorNama by remember { mutableStateOf<String?>(null) }
+    var errorHarga by remember { mutableStateOf<String?>(null) }
+    var errorUmum by remember { mutableStateOf<String?>(null) }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Tambah Material") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlinedTextField(
+                    value = inputNama,
+                    onValueChange = {
+                        inputNama = it
+                        errorNama = null
+                        errorUmum = null
+                    },
+                    label = { Text("Nama material") },
+                    singleLine = true,
+                    isError = errorNama != null,
+                    supportingText = errorNama?.let { error -> { Text(error) } },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                Text(
+                    text = "Komponen",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    JenisKomponen.entries.forEach { komponen ->
+                        FilterChip(
+                            selected = komponenDipilih == komponen,
+                            onClick = {
+                                komponenDipilih = komponen
+                                errorUmum = null
+                            },
+                            label = { Text(komponen.label()) },
+                        )
+                    }
+                }
+
+                Text(
+                    text = "Satuan: ${ValidasiAdmin.satuanUntuk(komponenDipilih).label()}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                OutlinedTextField(
+                    value = inputHarga,
+                    onValueChange = {
+                        inputHarga = it
+                        errorHarga = null
+                        errorUmum = null
+                    },
+                    label = { Text("Harga satuan (Rp)") },
+                    singleLine = true,
+                    isError = errorHarga != null,
+                    supportingText = errorHarga?.let { error -> { Text(error) } },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                errorUmum?.let { pesan ->
+                    Text(
+                        text = pesan,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    val errNama = ValidasiAdmin.validasiNamaMaterial(inputNama)
+                    val (harga, errHarga) = ValidasiAdmin.validasiHarga(inputHarga)
+                    errorNama = errNama
+                    errorHarga = errHarga
+                    errorUmum = null
+                    if (errNama == null && errHarga == null && harga != null) {
+                        onSimpan(inputNama.trim(), komponenDipilih, harga) { pesanGagal ->
+                            errorUmum = pesanGagal
+                        }
+                    }
+                },
+            ) {
+                Text("Simpan")
+            }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Batal")
+            }
+        },
+    )
+}
+
+private fun contohTemplatePreview(): List<TemplateDenganDenah> = listOf(
+    TemplateDenganDenah(
+        template = TemplateEntity(id = 1, nama = "Tipe 36", luasM2 = 36.0, denahId = 1),
+        ruangan = emptyList(),
+        dinding = emptyList(),
+        pintu = emptyList(),
+        jendela = emptyList(),
+    ),
+    TemplateDenganDenah(
+        template = TemplateEntity(id = 2, nama = "Tipe 45", luasM2 = 45.0, denahId = 2),
+        ruangan = emptyList(),
+        dinding = emptyList(),
+        pintu = emptyList(),
+        jendela = emptyList(),
+    ),
+)
+
+private fun contohMaterialPreview(): List<MaterialEntity> = listOf(
+    MaterialEntity(1, "Bata merah 1/2 batu", JenisKomponen.DINDING, SatuanHarga.M2, 63_000),
+    MaterialEntity(2, "Pintu PVC kamar mandi 70x195", JenisKomponen.PINTU, SatuanHarga.UNIT, 450_000),
+    MaterialEntity(3, "Keramik lantai 40x40", JenisKomponen.LANTAI, SatuanHarga.M2, 60_000),
+)
 
 @Preview(showBackground = true)
 @Composable
