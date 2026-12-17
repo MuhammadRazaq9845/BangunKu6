@@ -102,15 +102,21 @@ fun EditorDenahScreen(
     onLanjutClick: () -> Unit,
     modifier: Modifier = Modifier,
     onBackClick: () -> Unit = {},
+    templateId: Long? = null,
+    judul: String = "Editor Denah",
+    teksTombolLanjut: String = "Lanjut ke Pilih Material",
 ) {
     val context = LocalContext.current
     val app = context.applicationContext as BangunKuApp
     val viewModel: EditorDenahViewModel = viewModel(
+        key = if (templateId != null) "editor_template_$templateId" else "editor_proyek_$proyekId",
         factory = EditorDenahViewModel.pabrik(
             app.denahRepository,
             app.proyekRepository,
             app.materialRepository,
             proyekId,
+            templateRepository = app.templateRepository,
+            templateId = templateId,
         ),
     )
 
@@ -154,7 +160,7 @@ fun EditorDenahScreen(
     Scaffold(
         topBar = {
             BangunKuTopBar(
-                title = "Editor Denah",
+                title = judul,
                 onBackClick = mintaKeluar,
                 actions = {
                     Column(
@@ -185,11 +191,14 @@ fun EditorDenahScreen(
                     .padding(16.dp),
             ) {
                 PrimaryButton(
-                    text = "Lanjut ke Pilih Material",
+                    text = teksTombolLanjut,
                     onClick = {
                         scope.launch {
                             focusManager.clearFocus(force = true)
                             withFrameNanos { }
+                            if (templateId != null) {
+                                viewModel.sinkronLuasTemplate()
+                            }
                             onLanjutClick()
                         }
                     },
@@ -414,6 +423,9 @@ fun EditorDenahScreen(
                 Button(
                     onClick = {
                         dialogKeluarTampil = false
+                        if (templateId != null) {
+                            viewModel.sinkronLuasTemplate()
+                        }
                         onBackClick()
                     },
                 ) {

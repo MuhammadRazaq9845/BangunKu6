@@ -33,6 +33,9 @@ interface TemplateDao {
     @Query("UPDATE template SET nama = :nama WHERE id = :id")
     suspend fun ubahNama(id: Long, nama: String)
 
+    @Query("UPDATE template SET luasM2 = :luasM2 WHERE id = :id")
+    suspend fun ubahLuas(id: Long, luasM2: Double)
+
     @Query("DELETE FROM template WHERE id = :id")
     suspend fun hapus(id: Long)
 }

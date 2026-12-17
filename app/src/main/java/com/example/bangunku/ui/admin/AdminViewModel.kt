@@ -51,6 +51,18 @@ class AdminViewModel(
         }
     }
 
+    fun perbaruiMaterial(
+        id: Long,
+        namaBaru: String,
+        hargaBaru: Long,
+        onSelesai: (HasilAksiAdmin) -> Unit,
+    ) {
+        viewModelScope.launch {
+            val hasil = materialRepository.perbaruiMaterial(id, namaBaru, hargaBaru)
+            onSelesai(hasil)
+        }
+    }
+
     fun hapusMaterial(
         id: Long,
         onSelesai: (HasilAksiAdmin) -> Unit,

@@ -39,6 +39,12 @@ interface MaterialDao {
     @Query("SELECT COUNT(*) FROM material WHERE komponen = :komponen AND LOWER(nama) = LOWER(:nama)")
     suspend fun hitungNamaSama(komponen: JenisKomponen, nama: String): Int
 
+    @Query("SELECT COUNT(*) FROM material WHERE komponen = :komponen AND LOWER(nama) = LOWER(:nama) AND id != :kecualiId")
+    suspend fun hitungNamaSamaLain(komponen: JenisKomponen, nama: String, kecualiId: Long): Int
+
+    @Query("UPDATE material SET nama = :nama, hargaSatuan = :harga, tanggalHarga = :tanggalHarga WHERE id = :id")
+    suspend fun ubahNamaDanHarga(id: Long, nama: String, harga: Long, tanggalHarga: Long)
+
     @Query("SELECT COUNT(*) FROM pilihan_material WHERE materialId = :materialId")
     suspend fun hitungPemakaianDiProyek(materialId: Long): Int
 

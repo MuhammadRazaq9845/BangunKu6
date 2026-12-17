@@ -207,8 +207,26 @@ private fun AppNavGraph(
                     nama = s.pengguna.nama,
                     peran = s.pengguna.peran.label(),
                     onLogoutClick = authViewModel::keluar,
+                    onEditDenahTemplate = { templateId ->
+                        navController.navigate(Routes.editorTemplate(templateId))
+                    },
                 )
             }
+        }
+
+        composable(
+            Routes.EDITOR_TEMPLATE_POLA,
+            arguments = listOf(navArgument(Routes.ARG_TEMPLATE_ID) { type = NavType.LongType }),
+        ) { entry ->
+            val templateId = entry.arguments?.getLong(Routes.ARG_TEMPLATE_ID) ?: 0L
+            EditorDenahScreen(
+                proyekId = 0L,
+                templateId = templateId,
+                judul = "Edit Denah Template",
+                teksTombolLanjut = "Selesai & Simpan",
+                onLanjutClick = { navController.popBackStack() },
+                onBackClick = { navController.popBackStack() },
+            )
         }
     }
 

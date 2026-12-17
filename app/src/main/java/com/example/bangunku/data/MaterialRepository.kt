@@ -46,6 +46,23 @@ class MaterialRepository(private val dao: MaterialDao) {
         HasilAksiAdmin.Berhasil
     }
 
+    suspend fun perbaruiMaterial(
+        id: Long,
+        namaBaru: String,
+        hargaBaru: Long,
+    ): HasilAksiAdmin = withContext(Dispatchers.IO) {
+        val mat = dao.materialSync(id)
+            ?: return@withContext HasilAksiAdmin.Gagal("Material tidak ditemukan")
+        val namaBersih = namaBaru.trim()
+        if (dao.hitungNamaSamaLain(mat.komponen, namaBersih, id) > 0) {
+            return@withContext HasilAksiAdmin.Gagal(
+                "Material dengan nama tersebut sudah ada pada komponen ini",
+            )
+        }
+        dao.ubahNamaDanHarga(id, namaBersih, hargaBaru, System.currentTimeMillis())
+        HasilAksiAdmin.Berhasil
+    }
+
     suspend fun hapusMaterial(id: Long): HasilAksiAdmin = withContext(Dispatchers.IO) {
         val mat = dao.materialSync(id)
             ?: return@withContext HasilAksiAdmin.Gagal("Material tidak ditemukan")

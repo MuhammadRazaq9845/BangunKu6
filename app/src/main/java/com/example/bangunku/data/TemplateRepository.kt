@@ -202,6 +202,15 @@ class TemplateRepository(
         HasilAksiAdmin.Berhasil
     }
 
+    suspend fun perbaruiLuasDariDenah(idTemplate: Long) = withContext(Dispatchers.IO) {
+        val template = templateDao.templateSync(idTemplate) ?: return@withContext
+        val denah = denahDao.denahLengkapSekali(template.denahId) ?: return@withContext
+        val totalLuas = BigDecimal.valueOf(denah.ruangan.sumOf { it.panjang * it.lebar })
+            .setScale(2, RoundingMode.HALF_UP)
+            .toDouble()
+        templateDao.ubahLuas(idTemplate, totalLuas)
+    }
+
     suspend fun hapusTemplate(id: Long): HasilAksiAdmin = withContext(Dispatchers.IO) {
         db.withTransaction {
             val template = templateDao.templateSync(id)

@@ -16,6 +16,7 @@ import com.example.bangunku.data.PilihanDefault
 import com.example.bangunku.data.PintuEntity
 import com.example.bangunku.data.ProyekRepository
 import com.example.bangunku.data.RuanganEntity
+import com.example.bangunku.data.TemplateRepository
 import com.example.bangunku.domain.HasilEstimasi
 import com.example.bangunku.domain.KalkulatorEstimasi
 import com.example.bangunku.domain.keDomain
@@ -38,12 +39,20 @@ class EditorDenahViewModel(
     private val proyekRepository: ProyekRepository,
     private val materialRepository: MaterialRepository,
     val proyekId: Long,
+    private val templateRepository: TemplateRepository? = null,
+    val templateId: Long? = null,
 ) : ViewModel() {
 
     @OptIn(ExperimentalCoroutinesApi::class)
     val denahLengkap: StateFlow<DenahLengkap?> =
-        proyekRepository.proyek(proyekId).flatMapLatest { proyek ->
-            if (proyek != null) denahRepository.denahLengkap(proyek.denahId) else flowOf(null)
+        if (templateId != null && templateRepository != null) {
+            templateRepository.template(templateId).flatMapLatest { t ->
+                if (t != null) denahRepository.denahLengkap(t.denahId) else flowOf(null)
+            }
+        } else {
+            proyekRepository.proyek(proyekId).flatMapLatest { proyek ->
+                if (proyek != null) denahRepository.denahLengkap(proyek.denahId) else flowOf(null)
+            }
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val daftarTumpangTindih: StateFlow<Set<Long>> =
@@ -59,7 +68,7 @@ class EditorDenahViewModel(
         combine(
             denahLengkap,
             materialRepository.semuaMaterial(),
-            proyekRepository.proyekDenganPilihan(proyekId),
+            if (templateId != null) flowOf(null) else proyekRepository.proyekDenganPilihan(proyekId),
         ) { denah, material, pdp ->
             if (denah == null) return@combine null
             val pilihanList = pdp?.pilihan ?: emptyList()
@@ -521,6 +530,14 @@ class EditorDenahViewModel(
         }
     }
 
+    fun sinkronLuasTemplate() {
+        val id = templateId ?: return
+        val repo = templateRepository ?: return
+        viewModelScope.launch {
+            repo.perbaruiLuasDariDenah(id)
+        }
+    }
+
     private data class InfoDinding(
         val dindingId: Long,
         val panjangDinding: Double,
@@ -534,6 +551,8 @@ class EditorDenahViewModel(
             proyekRepository: ProyekRepository,
             materialRepository: MaterialRepository,
             proyekId: Long,
+            templateRepository: TemplateRepository? = null,
+            templateId: Long? = null,
         ) = viewModelFactory {
             initializer {
                 EditorDenahViewModel(
@@ -541,6 +560,8 @@ class EditorDenahViewModel(
                     proyekRepository,
                     materialRepository,
                     proyekId,
+                    templateRepository,
+                    templateId,
                 )
             }
         }

@@ -113,4 +113,29 @@ class AdminMaterialDbTest {
         val hasilHapusJendelaTerakhir = materialRepo.hapusMaterial(daftarJendela[1].id)
         assertTrue(hasilHapusJendelaTerakhir is HasilAksiAdmin.Gagal)
     }
+
+    @Test
+    fun perbaruiMaterial_ubahNamaDanHarga_danTolakNamaDuplikat() = runBlocking {
+        val daftar = materialRepo.semuaMaterial().first()
+        val bataMerah = daftar.first { it.nama == "Bata Merah" }
+
+        val hasilDuplikat = materialRepo.perbaruiMaterial(
+            id = bataMerah.id,
+            namaBaru = "Batako",
+            hargaBaru = 70_000L,
+        )
+        assertTrue(hasilDuplikat is HasilAksiAdmin.Gagal)
+
+        val hasilBerhasil = materialRepo.perbaruiMaterial(
+            id = bataMerah.id,
+            namaBaru = "Bata Merah Super",
+            hargaBaru = 75_000L,
+        )
+        assertEquals(HasilAksiAdmin.Berhasil, hasilBerhasil)
+
+        val terbaru = db.materialDao().materialSync(bataMerah.id)
+        assertNotNull(terbaru)
+        assertEquals("Bata Merah Super", terbaru!!.nama)
+        assertEquals(75_000L, terbaru.hargaSatuan)
+    }
 }

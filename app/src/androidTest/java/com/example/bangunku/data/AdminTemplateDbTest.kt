@@ -94,4 +94,30 @@ class AdminTemplateDbTest {
         assertNull(db.templateDao().templateSync(t.id))
         assertNull(db.denahDao().denahLengkapSekali(t.denahId))
     }
+
+    @Test
+    fun perbaruiLuasDariDenah_mengikutiTotalLuasRuanganDiDenah() = runBlocking {
+        val hasilTambah = templateRepo.tambahTemplateSederhana("Tipe Custom", 4.0, 3.0)
+        assertEquals(HasilAksiAdmin.Berhasil, hasilTambah)
+
+        val template = templateRepo.semuaTemplate().first().first { it.nama == "Tipe Custom" }
+        assertEquals(12.0, template.luasM2, 1e-6)
+
+        db.denahDao().sisipkanRuanganLaluSinkron(
+            RuanganEntity(
+                denahId = template.denahId,
+                nama = "Kamar Tambahan",
+                jenis = JenisRuangan.KAMAR_TIDUR,
+                x = 4.0,
+                y = 0.0,
+                panjang = 3.0,
+                lebar = 3.0,
+            ),
+        )
+
+        templateRepo.perbaruiLuasDariDenah(template.id)
+
+        val terbaru = db.templateDao().templateSync(template.id)!!
+        assertEquals(21.0, terbaru.luasM2, 1e-6)
+    }
 }
