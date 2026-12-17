@@ -136,10 +136,11 @@ interface DenahDao {
 
     @Transaction
     suspend fun perbaruiRuanganLaluSinkron(ruangan: RuanganEntity) {
+        val lama = denahLengkapSekali(ruangan.denahId)?.ruangan?.firstOrNull { it.id == ruangan.id }
         perbaruiRuangan(ruangan)
         val denah = denahLengkapSekali(ruangan.denahId)
         if (denah != null) {
-            val hasil = SinkronDinding.hitung(denah)
+            val hasil = SinkronDinding.hitung(denah, lama)
             terapkanSinkron(ruangan.denahId, hasil)
         }
     }
