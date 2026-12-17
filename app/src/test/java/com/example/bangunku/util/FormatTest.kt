@@ -40,4 +40,11 @@ class FormatTest {
         )
         assertEquals("Rp 450.000 / unit", pintuPvc.hargaBerformat())
     }
+
+    @Test
+    fun formatBulat_memakaiTitikSebagaiPemisahRibuan() {
+        assertEquals("8.122", formatBulat(8_122L))
+        assertEquals("0", formatBulat(0L))
+        assertEquals("1.200.000", formatBulat(1_200_000L))
+    }
 }

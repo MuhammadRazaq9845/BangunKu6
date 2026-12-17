@@ -46,10 +46,13 @@ import com.example.bangunku.data.JenisKomponen
 import com.example.bangunku.data.SatuanHarga
 import com.example.bangunku.data.ValidasiForm
 import com.example.bangunku.domain.HasilEstimasi
+import com.example.bangunku.domain.KebutuhanBeliMaterial
+import com.example.bangunku.domain.KonversiSatuanMaterial
 import com.example.bangunku.domain.RincianKomponen
 import com.example.bangunku.ui.components.BangunKuTopBar
 import com.example.bangunku.ui.components.PrimaryButton
 import com.example.bangunku.ui.theme.BangunKuTheme
+import com.example.bangunku.util.formatBulat
 import com.example.bangunku.util.formatMeter
 import com.example.bangunku.util.formatRupiah
 import com.example.bangunku.util.label
@@ -194,6 +197,13 @@ fun RincianEstimasiScreen(
                     }
 
                     TabelRincianEstimasi(hasil = hasil)
+
+                    if (uiState.kebutuhanBeli.isNotEmpty()) {
+                        KartuKebutuhanMaterial(
+                            kebutuhan = uiState.kebutuhanBeli,
+                            faktorCadangan = hasil.faktorCadangan,
+                        )
+                    }
 
                     uiState.detailPerhitungan?.let { detail ->
                         KartuDetailPerhitungan(hasil = hasil, detail = detail)
@@ -496,6 +506,98 @@ private fun KartuPerbandinganAnggaran(ringkasan: RingkasanAnggaran) {
 }
 
 @Composable
+private fun KartuKebutuhanMaterial(
+    kebutuhan: List<KebutuhanBeliMaterial>,
+    faktorCadangan: Double,
+) {
+    val persen = (faktorCadangan * 100.0).roundToLong()
+
+    Card(
+        shape = RoundedCornerShape(12.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surface,
+        ),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                text = "Perkiraan Kebutuhan Material",
+                style = MaterialTheme.typography.titleSmall,
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.primary,
+            )
+
+            kebutuhan.forEachIndexed { index, item ->
+                if (index > 0) {
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(
+                        modifier = Modifier.weight(1.3f),
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        Text(
+                            text = "${item.komponen.label()} · ${item.namaMaterial}",
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        Text(
+                            text = item.keteranganRumus,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(2.dp),
+                    ) {
+                        val teksUtama = when {
+                            item.jumlahBeli != null -> "${formatBulat(item.jumlahBeli)} ${item.satuanBeli}"
+                            item.luasFallbackM2 != null -> "${formatMeter(item.luasFallbackM2)} m²"
+                            else -> ""
+                        }
+                        Text(
+                            text = teksUtama,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = TextAlign.End,
+                        )
+                        if (item.jumlahTambahan != null && item.satuanTambahan != null) {
+                            Text(
+                                text = "(${formatBulat(item.jumlahTambahan)} ${item.satuanTambahan})",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.End,
+                            )
+                        }
+                    }
+                }
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+
+            Text(
+                text = "Dinding, lantai, dan atap sudah termasuk cadangan ${persen}% dan dibulatkan ke atas. Pintu dan jendela sesuai jumlah unit pada denah.",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
 private fun KartuDetailPerhitungan(
     hasil: HasilEstimasi,
     detail: DetailPerhitungan,
@@ -695,6 +797,7 @@ private fun previewUiState(): RincianEstimasiUiState {
             cosSudutAtap = cos30,
             luasAtap = 36.0 / cos30,
         ),
+        kebutuhanBeli = KonversiSatuanMaterial.hitungSemua(hasil),
     )
 }
 

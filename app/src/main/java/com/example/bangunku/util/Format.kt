@@ -20,6 +20,10 @@ fun formatRupiah(jumlah: Long): String =
 fun formatMeter(nilai: Double): String =
     DecimalFormat("#.##", simbolIndonesia).format(nilai)
 
+/** 8122 -> "8.122" */
+fun formatBulat(nilai: Long): String =
+    DecimalFormat("#,##0", simbolIndonesia).format(nilai)
+
 fun SatuanHarga.label(): String = when (this) {
     SatuanHarga.M2 -> "m²"
     SatuanHarga.UNIT -> "unit"

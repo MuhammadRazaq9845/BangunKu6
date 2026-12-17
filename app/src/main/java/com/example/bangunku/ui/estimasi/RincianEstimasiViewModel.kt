@@ -11,6 +11,8 @@ import com.example.bangunku.data.ProyekRepository
 import com.example.bangunku.domain.Denah
 import com.example.bangunku.domain.HasilEstimasi
 import com.example.bangunku.domain.KalkulatorEstimasi
+import com.example.bangunku.domain.KebutuhanBeliMaterial
+import com.example.bangunku.domain.KonversiSatuanMaterial
 import com.example.bangunku.domain.keDomain
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -95,6 +97,7 @@ data class RincianEstimasiUiState(
     val ringkasanAnggaran: RingkasanAnggaran? = null,
     val denahKosong: Boolean = false,
     val detailPerhitungan: DetailPerhitungan? = null,
+    val kebutuhanBeli: List<KebutuhanBeliMaterial> = emptyList(),
 )
 
 class RincianEstimasiViewModel(
@@ -143,6 +146,11 @@ class RincianEstimasiViewModel(
             } else {
                 null
             }
+            val kebutuhanBeli = if (hasil != null) {
+                KonversiSatuanMaterial.hitungSemua(hasil)
+            } else {
+                emptyList()
+            }
             RincianEstimasiUiState(
                 sedangMemuat = false,
                 namaProyek = pdp.proyek.namaProyek,
@@ -150,6 +158,7 @@ class RincianEstimasiViewModel(
                 ringkasanAnggaran = ringkasanAnggaran,
                 denahKosong = denah.ruangan.isEmpty(),
                 detailPerhitungan = detailPerhitungan,
+                kebutuhanBeli = kebutuhanBeli,
             )
         }
             .flowOn(Dispatchers.Default)
