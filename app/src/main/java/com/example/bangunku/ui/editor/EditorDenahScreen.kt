@@ -1,5 +1,6 @@
 package com.example.bangunku.ui.editor
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -121,8 +122,24 @@ fun EditorDenahScreen(
     val bukaanTerpilih = viewModel.bukaanTerpilih
     val drafGeser = viewModel.drafGeser
 
+    val focusManager = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+
     var dialogTambahTampil by remember { mutableStateOf(false) }
     var dialogHapusTampil by remember { mutableStateOf(false) }
+    var dialogKeluarTampil by remember { mutableStateOf(false) }
+
+    val mintaKeluar: () -> Unit = {
+        scope.launch {
+            focusManager.clearFocus(force = true)
+            withFrameNanos { }
+            dialogKeluarTampil = true
+        }
+    }
+
+    BackHandler(enabled = !dialogKeluarTampil && !dialogTambahTampil && !dialogHapusTampil) {
+        mintaKeluar()
+    }
 
     val dataSudahDimuat = denahLengkap != null
     val ruanganList = denahLengkap?.ruangan ?: emptyList()
@@ -138,7 +155,7 @@ fun EditorDenahScreen(
         topBar = {
             BangunKuTopBar(
                 title = "Editor Denah",
-                onBackClick = onBackClick,
+                onBackClick = mintaKeluar,
                 actions = {
                     Column(
                         horizontalAlignment = Alignment.End,
@@ -169,7 +186,13 @@ fun EditorDenahScreen(
             ) {
                 PrimaryButton(
                     text = "Lanjut ke Pilih Material",
-                    onClick = onLanjutClick,
+                    onClick = {
+                        scope.launch {
+                            focusManager.clearFocus(force = true)
+                            withFrameNanos { }
+                            onLanjutClick()
+                        }
+                    },
                 )
             }
         },
@@ -212,8 +235,6 @@ fun EditorDenahScreen(
                     .weight(1f)
                     .background(Color(0xFFF0F4F8)),
             ) {
-                val focusManager = LocalFocusManager.current
-                val scope = rememberCoroutineScope()
                 KanvasEditorDenah(
                     dataSudahDimuat = dataSudahDimuat,
                     ruanganList = ruanganList,
@@ -378,6 +399,29 @@ fun EditorDenahScreen(
             },
             dismissButton = {
                 TextButton(onClick = { dialogHapusTampil = false }) {
+                    Text("Batal")
+                }
+            },
+        )
+    }
+
+    if (dialogKeluarTampil) {
+        AlertDialog(
+            onDismissRequest = { dialogKeluarTampil = false },
+            title = { Text("Keluar dari Editor?") },
+            text = { Text("Semua perubahan denah sudah tersimpan otomatis.") },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        dialogKeluarTampil = false
+                        onBackClick()
+                    },
+                ) {
+                    Text("Keluar")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { dialogKeluarTampil = false }) {
                     Text("Batal")
                 }
             },
