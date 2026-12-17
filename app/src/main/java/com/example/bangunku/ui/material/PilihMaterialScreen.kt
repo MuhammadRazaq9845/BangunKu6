@@ -28,7 +28,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -41,6 +40,7 @@ import com.example.bangunku.BangunKuApp
 import com.example.bangunku.data.JenisKomponen
 import com.example.bangunku.data.MaterialEntity
 import com.example.bangunku.data.SatuanHarga
+import com.example.bangunku.domain.HasilEstimasi
 import com.example.bangunku.ui.components.BangunKuTopBar
 import com.example.bangunku.ui.components.PrimaryButton
 import com.example.bangunku.ui.theme.BangunKuTheme
@@ -63,10 +63,21 @@ fun PilihMaterialScreen(
         null
     }
 
-    val daftarPerKomponen = if (app != null) {
-        val viewModel: PilihMaterialViewModel = viewModel(
-            factory = PilihMaterialViewModel.pabrik(app.materialRepository),
+    val viewModel: PilihMaterialViewModel? = if (app != null) {
+        viewModel(
+            key = "pilih_material_$proyekId",
+            factory = PilihMaterialViewModel.pabrik(
+                materialRepository = app.materialRepository,
+                proyekRepository = app.proyekRepository,
+                denahRepository = app.denahRepository,
+                proyekId = proyekId,
+            ),
         )
+    } else {
+        null
+    }
+
+    val daftarPerKomponen = if (viewModel != null) {
         viewModel.daftarPerKomponen.collectAsState().value
     } else {
         listOf(
@@ -80,9 +91,25 @@ fun PilihMaterialScreen(
         )
     }
 
+    val pilihanTerpilih: Map<JenisKomponen, Long> = if (viewModel != null) {
+        viewModel.pilihanTerpilih.collectAsState().value
+    } else {
+        mapOf(JenisKomponen.DINDING to 1L)
+    }
+
+    val estimasi: HasilEstimasi? = if (viewModel != null) {
+        viewModel.estimasi.collectAsState().value
+    } else {
+        HasilEstimasi(
+            rincian = emptyList(),
+            subtotal = 5_000_000L,
+            faktorCadangan = 0.05,
+            totalBiaya = 5_250_000L,
+        )
+    }
+
     val komponenList = daftarPerKomponen.map { it.first }.ifEmpty { JenisKomponen.entries }
     var selectedTab by remember { mutableIntStateOf(0) }
-    val selectedMaterials = remember { mutableStateMapOf<JenisKomponen, Long>() }
 
     val currentKomponen = komponenList.getOrNull(selectedTab) ?: komponenList.firstOrNull() ?: JenisKomponen.DINDING
     val materialList = daftarPerKomponen.firstOrNull { it.first == currentKomponen }?.second ?: emptyList()
@@ -115,14 +142,17 @@ fun PilihMaterialScreen(
                         )
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = formatRupiah(0),
+                            text = estimasi?.let { formatRupiah(it.totalBiaya) } ?: "-",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
                     PrimaryButton(
                         text = "Lihat Rincian",
-                        onClick = onLanjutClick,
+                        onClick = {
+                            viewModel?.sinkronTotalEstimasi()
+                            onLanjutClick()
+                        },
                         modifier = Modifier.widthIn(min = 160.dp),
                     )
                 }
@@ -171,9 +201,9 @@ fun PilihMaterialScreen(
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     items(items = materialList, key = { it.id }) { material ->
-                        val isSelected = selectedMaterials[currentKomponen] == material.id
+                        val isSelected = pilihanTerpilih[currentKomponen] == material.id
                         Card(
-                            onClick = { selectedMaterials[currentKomponen] = material.id },
+                            onClick = { viewModel?.pilihMaterial(currentKomponen, material.id) },
                             shape = RoundedCornerShape(12.dp),
                             colors = CardDefaults.cardColors(
                                 containerColor = if (isSelected) MaterialTheme.colorScheme.primaryContainer
@@ -209,7 +239,7 @@ fun PilihMaterialScreen(
                                 }
                                 RadioButton(
                                     selected = isSelected,
-                                    onClick = { selectedMaterials[currentKomponen] = material.id },
+                                    onClick = { viewModel?.pilihMaterial(currentKomponen, material.id) },
                                 )
                             }
                         }

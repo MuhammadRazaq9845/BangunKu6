@@ -25,4 +25,23 @@ object PilihanDefault {
         }
         return hasil
     }
+
+    fun idTerpilih(
+        material: List<MaterialEntity>,
+        pilihan: List<PilihanMaterialEntity>,
+    ): Map<JenisKomponen, Long> {
+        val hasil = mutableMapOf<JenisKomponen, Long>()
+        for (komponen in JenisKomponen.entries) {
+            val daftarMat = material.filter { it.komponen == komponen }
+            if (daftarMat.isEmpty()) continue
+
+            val p = pilihan.find { it.komponen == komponen }
+            hasil[komponen] = if (p != null && daftarMat.any { it.id == p.materialId }) {
+                p.materialId
+            } else {
+                daftarMat.minByOrNull { it.id }!!.id
+            }
+        }
+        return hasil
+    }
 }
