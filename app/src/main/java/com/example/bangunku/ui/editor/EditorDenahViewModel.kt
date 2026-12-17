@@ -538,6 +538,14 @@ class EditorDenahViewModel(
         }
     }
 
+    fun sinkronTotalEstimasi() {
+        if (templateId != null || proyekId <= 0L) return
+        val total = estimasi.value?.totalBiaya ?: return
+        viewModelScope.launch {
+            proyekRepository.ubahTotalEstimasi(proyekId, total)
+        }
+    }
+
     private data class InfoDinding(
         val dindingId: Long,
         val panjangDinding: Double,

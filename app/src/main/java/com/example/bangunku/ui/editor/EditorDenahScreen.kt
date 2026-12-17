@@ -32,6 +32,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -44,6 +45,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -198,6 +200,8 @@ fun EditorDenahScreen(
                             withFrameNanos { }
                             if (templateId != null) {
                                 viewModel.sinkronLuasTemplate()
+                            } else {
+                                viewModel.sinkronTotalEstimasi()
                             }
                             onLanjutClick()
                         }
@@ -425,6 +429,8 @@ fun EditorDenahScreen(
                         dialogKeluarTampil = false
                         if (templateId != null) {
                             viewModel.sinkronLuasTemplate()
+                        } else {
+                            viewModel.sinkronTotalEstimasi()
                         }
                         onBackClick()
                     },
@@ -507,33 +513,38 @@ fun KanvasEditorDenah(
         val canvasHeightPx = constraints.maxHeight.toFloat()
         val paddingPx = with(density) { 24.dp.toPx() }
 
+        fun terapkanFitKeLayar() {
+            if (canvasWidthPx <= 0f || canvasHeightPx <= 0f) return
+            if (currentRuanganList.isNotEmpty()) {
+                val xMin = currentRuanganList.minOf { it.x }
+                val xMax = currentRuanganList.maxOf { it.x + it.panjang }
+                val yMin = currentRuanganList.minOf { it.y }
+                val yMax = currentRuanganList.maxOf { it.y + it.lebar }
+                val contentW = maxOf(1.0, xMax - xMin)
+                val contentH = maxOf(1.0, yMax - yMin)
+
+                val availW = canvasWidthPx - (paddingPx * 2)
+                val availH = canvasHeightPx - (paddingPx * 2)
+
+                val zoomW = availW / contentW
+                val zoomH = availH / contentH
+                zoom = minOf(zoomW, zoomH).toFloat().coerceIn(15f, 100f)
+
+                panX = paddingPx - (xMin * zoom).toFloat()
+                panY = paddingPx - (yMin * zoom).toFloat()
+            } else {
+                val availW = canvasWidthPx - (paddingPx * 2)
+                val availH = canvasHeightPx - (paddingPx * 2)
+                zoom = minOf(availW / 10f, availH / 8f).coerceIn(15f, 100f)
+                panX = paddingPx
+                panY = paddingPx
+            }
+        }
+
         var autoFitDone by remember { mutableStateOf(false) }
         LaunchedEffect(dataSudahDimuat, canvasWidthPx, canvasHeightPx) {
             if (!autoFitDone && dataSudahDimuat && canvasWidthPx > 0f && canvasHeightPx > 0f) {
-                if (currentRuanganList.isNotEmpty()) {
-                    val xMin = currentRuanganList.minOf { it.x }
-                    val xMax = currentRuanganList.maxOf { it.x + it.panjang }
-                    val yMin = currentRuanganList.minOf { it.y }
-                    val yMax = currentRuanganList.maxOf { it.y + it.lebar }
-                    val contentW = maxOf(1.0, xMax - xMin)
-                    val contentH = maxOf(1.0, yMax - yMin)
-
-                    val availW = canvasWidthPx - (paddingPx * 2)
-                    val availH = canvasHeightPx - (paddingPx * 2)
-
-                    val zoomW = availW / contentW
-                    val zoomH = availH / contentH
-                    zoom = minOf(zoomW, zoomH).toFloat().coerceIn(15f, 100f)
-
-                    panX = paddingPx - (xMin * zoom).toFloat()
-                    panY = paddingPx - (yMin * zoom).toFloat()
-                } else {
-                    val availW = canvasWidthPx - (paddingPx * 2)
-                    val availH = canvasHeightPx - (paddingPx * 2)
-                    zoom = minOf(availW / 10f, availH / 8f).coerceIn(15f, 100f)
-                    panX = paddingPx
-                    panY = paddingPx
-                }
+                terapkanFitKeLayar()
                 autoFitDone = true
             }
         }
@@ -851,6 +862,20 @@ fun KanvasEditorDenah(
                     }
                 }
             }
+        }
+
+        SmallFloatingActionButton(
+            onClick = { terapkanFitKeLayar() },
+            containerColor = MaterialTheme.colorScheme.surface,
+            contentColor = MaterialTheme.colorScheme.primary,
+            modifier = Modifier
+                .align(Alignment.BottomEnd)
+                .padding(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.Refresh,
+                contentDescription = "Pas ke layar",
+            )
         }
     }
 }
