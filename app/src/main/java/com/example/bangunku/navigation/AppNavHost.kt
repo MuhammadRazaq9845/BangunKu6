@@ -193,6 +193,9 @@ private fun AppNavGraph(
                         berandaSnackbarHostState.showSnackbar("Proyek tersimpan")
                     }
                 },
+                onUbahDenahClick = {
+                    navController.popBackStack(Routes.EDITOR_DENAH_POLA, inclusive = false)
+                },
                 onBackClick = { navController.popBackStack() },
             )
         }
