@@ -13,15 +13,15 @@ import kotlinx.coroutines.launch
 
 class BerandaViewModel(
     private val proyekRepository: ProyekRepository,
-    private val idPengguna: Long,
+    private val penggunaUid: String,
 ) : ViewModel() {
 
     val daftarProyek: StateFlow<List<ProyekItem>> =
-        proyekRepository.proyekMilik(idPengguna)
+        proyekRepository.proyekMilikUid(penggunaUid)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     suspend fun buatProyek(nama: String, anggaran: Long?): Long {
-        return proyekRepository.buatProyek(idPengguna, nama, anggaran)
+        return proyekRepository.buatProyekUntukUid(penggunaUid, nama, anggaran)
     }
 
     fun duplikasiProyek(idProyek: Long, onSelesai: () -> Unit) {
@@ -40,8 +40,8 @@ class BerandaViewModel(
     }
 
     companion object {
-        fun pabrik(repository: ProyekRepository, idPengguna: Long) = viewModelFactory {
-            initializer { BerandaViewModel(repository, idPengguna) }
+        fun pabrik(repository: ProyekRepository, penggunaUid: String) = viewModelFactory {
+            initializer { BerandaViewModel(repository, penggunaUid) }
         }
     }
 }

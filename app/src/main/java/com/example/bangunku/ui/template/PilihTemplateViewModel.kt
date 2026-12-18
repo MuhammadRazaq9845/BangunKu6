@@ -30,11 +30,9 @@ class PilihTemplateViewModel(
         templateRepository.semuaTemplateDenganDenah()
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     val denahProyek: StateFlow<DenahLengkap?> =
-        proyekRepository.proyek(proyekId).flatMapLatest { proyek ->
-            if (proyek != null) denahRepository.denahLengkap(proyek.denahId) else flowOf(null)
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        denahRepository.denahProyek(proyekId)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     var sedangMemuat by mutableStateOf(false)
         private set

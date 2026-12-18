@@ -7,7 +7,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.bangunku.data.AuthRepository
 import com.example.bangunku.data.HasilDaftar
-import com.example.bangunku.data.PenggunaEntity
+import com.example.bangunku.data.HasilMasuk
+import com.example.bangunku.data.PenggunaAktif
 import com.example.bangunku.data.ValidasiForm
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,7 +21,7 @@ import kotlinx.coroutines.launch
 sealed interface StatusSesi {
     data object Memeriksa : StatusSesi
     data object BelumMasuk : StatusSesi
-    data class Masuk(val pengguna: PenggunaEntity) : StatusSesi
+    data class Masuk(val pengguna: PenggunaAktif) : StatusSesi
 }
 
 data class LoginUiState(
@@ -57,10 +58,9 @@ class AuthViewModel(private val repository: AuthRepository) : ViewModel() {
     val registrasiState: StateFlow<RegistrasiUiState> = _registrasi.asStateFlow()
 
     init {
-        // Saat aplikasi dibuka: pastikan admin awal ada, lalu cek sesi tersimpan.
+        // Saat aplikasi dibuka: cek sesi Firebase Auth yang tersimpan.
         viewModelScope.launch {
             _statusSesi.value = try {
-                repository.pastikanAdminAwal()
                 repository.pulihkanSesi()?.let { StatusSesi.Masuk(it) } ?: StatusSesi.BelumMasuk
             } catch (e: CancellationException) {
                 throw e
@@ -90,19 +90,23 @@ class AuthViewModel(private val repository: AuthRepository) : ViewModel() {
         }
         _login.update { it.copy(sedangMemuat = true, pesanError = null) }
         viewModelScope.launch {
-            val hasil = runCatching { repository.masuk(s.email, s.kataSandi) }
-            hasil.onSuccess { pengguna ->
-                if (pengguna != null) {
+            val hasil = try {
+                repository.masuk(s.email, s.kataSandi)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                HasilMasuk.Gagal("Terjadi kesalahan. Coba lagi.")
+            }
+            when (hasil) {
+                is HasilMasuk.Sukses -> {
                     _login.value = LoginUiState() // kosongkan form (termasuk kata sandi)
-                    _statusSesi.value = StatusSesi.Masuk(pengguna)
-                } else {
-                    _login.update {
-                        it.copy(sedangMemuat = false, pesanError = "Email atau kata sandi salah")
-                    }
+                    _statusSesi.value = StatusSesi.Masuk(hasil.pengguna)
                 }
-            }.onFailure {
-                _login.update {
-                    it.copy(sedangMemuat = false, pesanError = "Terjadi kesalahan. Coba lagi.")
+                HasilMasuk.KredensialSalah -> _login.update {
+                    it.copy(sedangMemuat = false, pesanError = "Email atau kata sandi salah")
+                }
+                is HasilMasuk.Gagal -> _login.update {
+                    it.copy(sedangMemuat = false, pesanError = hasil.pesan)
                 }
             }
         }
@@ -144,7 +148,13 @@ class AuthViewModel(private val repository: AuthRepository) : ViewModel() {
 
         _registrasi.update { it.copy(sedangMemuat = true, pesanUmum = null) }
         viewModelScope.launch {
-            val hasil = runCatching { repository.daftar(s.nama, s.email, s.kataSandi) }.getOrNull()
+            val hasil = try {
+                repository.daftar(s.nama, s.email, s.kataSandi)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                HasilDaftar.Gagal("Terjadi kesalahan. Coba lagi.")
+            }
             when (hasil) {
                 is HasilDaftar.Sukses -> {
                     _registrasi.value = RegistrasiUiState()
@@ -153,8 +163,8 @@ class AuthViewModel(private val repository: AuthRepository) : ViewModel() {
                 HasilDaftar.EmailSudahAda -> _registrasi.update {
                     it.copy(sedangMemuat = false, emailError = "Email sudah terdaftar")
                 }
-                null -> _registrasi.update {
-                    it.copy(sedangMemuat = false, pesanUmum = "Terjadi kesalahan. Coba lagi.")
+                is HasilDaftar.Gagal -> _registrasi.update {
+                    it.copy(sedangMemuat = false, pesanUmum = hasil.pesan)
                 }
             }
         }

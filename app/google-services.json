@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "961396659688",
+    "project_id": "bangunku-app-ebb0d",
+    "storage_bucket": "bangunku-app-ebb0d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:961396659688:android:fb1d8ccf0649100f20405d",
+        "android_client_info": {
+          "package_name": "com.example.bangunku"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA0JVYNn7YWTxn79xcgRHIFgUEVHqUsHr0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

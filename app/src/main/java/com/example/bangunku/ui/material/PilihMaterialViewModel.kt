@@ -48,11 +48,9 @@ class PilihMaterialViewModel(
             }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     val denahLengkap: StateFlow<DenahLengkap?> =
-        proyekRepository.proyek(proyekId).flatMapLatest { proyek ->
-            if (proyek != null) denahRepository.denahLengkap(proyek.denahId) else flowOf(null)
-        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+        denahRepository.denahProyek(proyekId)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val pilihanTerpilih: StateFlow<Map<JenisKomponen, Long>> =
         combine(
@@ -89,7 +87,7 @@ class PilihMaterialViewModel(
             )
             val pdp = proyekRepository.proyekDenganPilihan(proyekId).first() ?: return@launch
             val material = materialRepository.semuaMaterial().first()
-            val denah = denahRepository.denahLengkap(pdp.proyek.denahId).first() ?: return@launch
+            val denah = denahRepository.denahProyek(proyekId).first() ?: return@launch
             val pilihanMap = PilihanDefault.bangun(material, pdp.pilihan) ?: return@launch
             val hasil = runCatching {
                 KalkulatorEstimasi.hitung(denah.keDomain(), pilihanMap, pdp.proyek.faktorCadangan)

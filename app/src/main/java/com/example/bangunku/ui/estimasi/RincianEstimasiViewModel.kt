@@ -107,11 +107,7 @@ class RincianEstimasiViewModel(
     val proyekId: Long,
 ) : ViewModel() {
 
-    @OptIn(ExperimentalCoroutinesApi::class)
-    private val denahLengkap =
-        proyekRepository.proyek(proyekId).flatMapLatest { proyek ->
-            if (proyek != null) denahRepository.denahLengkap(proyek.denahId) else flowOf(null)
-        }
+    private val denahLengkap = denahRepository.denahProyek(proyekId)
 
     val uiState: StateFlow<RincianEstimasiUiState> =
         combine(

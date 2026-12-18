@@ -113,7 +113,7 @@ private fun AppNavGraph(
             val s = status
             if (s is StatusSesi.Masuk) {
                 val berandaViewModel: BerandaViewModel = viewModel(
-                    factory = BerandaViewModel.pabrik(app.proyekRepository, s.pengguna.id),
+                    factory = BerandaViewModel.pabrik(app.proyekRepository, s.pengguna.uid),
                 )
                 val daftarProyek by berandaViewModel.daftarProyek.collectAsState()
 

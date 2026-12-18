@@ -50,9 +50,7 @@ class EditorDenahViewModel(
                 if (t != null) denahRepository.denahLengkap(t.denahId) else flowOf(null)
             }
         } else {
-            proyekRepository.proyek(proyekId).flatMapLatest { proyek ->
-                if (proyek != null) denahRepository.denahLengkap(proyek.denahId) else flowOf(null)
-            }
+            denahRepository.denahProyek(proyekId)
         }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val daftarTumpangTindih: StateFlow<Set<Long>> =
